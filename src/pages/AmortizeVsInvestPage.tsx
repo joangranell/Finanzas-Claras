@@ -130,7 +130,14 @@ export const AmortizeVsInvestPage: React.FC = () => {
           <SmartSlider label="Interés actual de tu hipoteca (TIN)" value={input.mortgageTinPct} onChange={(v) => update('mortgageTinPct', v)} min={0.5} max={7.0} step={0.1} unit="%" glossaryId="amortizacion-anticipada" />
           <SmartSlider label="Comisión de amortización anticipada" value={input.earlyRepaymentFeePct} onChange={(v) => update('earlyRepaymentFeePct', v)} min={0} max={2.0} step={0.25} unit="%" />
           <SmartSlider label="Rentabilidad anual esperada invirtiendo" value={input.expectedGrossReturnPct} onChange={(v) => update('expectedGrossReturnPct', v)} min={1.0} max={12.0} step={0.5} unit="%" glossaryId="coste-oportunidad" />
-          <SmartSlider label="Impuesto ahorro España sobre ganancias" value={input.capitalGainsTaxPct} onChange={(v) => update('capitalGainsTaxPct', v)} min={19} max={28} step={1} unit="%" hint="19% hasta 6.000 € de plusvalía, 21% hasta 50.000 €" />
+          <div className="rounded-xl bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 p-3.5 text-xs text-slate-600 dark:text-slate-300 space-y-1">
+            <p className="font-bold text-slate-800 dark:text-slate-100">
+              Fiscalidad del ahorro aplicada (tramos España)
+            </p>
+            <p>
+              Se aplican automáticamente los tramos progresivos del IRPF del ahorro sobre la plusvalía: <strong>19%</strong> hasta 6.000 €, <strong>21%</strong> hasta 50.000 €, <strong>23%</strong> hasta 200.000 € y <strong>27%–28%</strong> en adelante.
+            </p>
+          </div>
         </div>
 
         <div className="lg:col-span-7 space-y-5">

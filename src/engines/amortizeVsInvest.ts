@@ -7,7 +7,26 @@ export interface AmortizeVsInvestInput {
   mortgageTinPct: number;
   earlyRepaymentFeePct: number; // Comisión por amortización anticipada (%)
   expectedGrossReturnPct: number; // Rentabilidad anual esperada de la inversión
-  capitalGainsTaxPct: number; // Impuesto del ahorro España (19% hasta 6.000 €, 21% hasta 50.000 €)
+  capitalGainsTaxPct: number; // Tipo fijo opcional si useProgressiveSpainTax === false
+  useProgressiveSpainTax?: boolean; // Por defecto true: tramos reales del ahorro en España (19%–28%)
+}
+
+const SPAIN_SAVINGS_BRACKETS = [
+  { from: 0, to: 6000, rate: 0.19 },
+  { from: 6000, to: 50000, rate: 0.21 },
+  { from: 50000, to: 200000, rate: 0.23 },
+  { from: 200000, to: 300000, rate: 0.27 },
+  { from: 300000, to: Infinity, rate: 0.28 },
+];
+
+export function calculateSpanishSavingsTax(gain: number): number {
+  if (gain <= 0) return 0;
+  let tax = 0;
+  for (const b of SPAIN_SAVINGS_BRACKETS) {
+    const taxable = Math.max(0, Math.min(gain, b.to) - b.from);
+    tax += taxable * b.rate;
+  }
+  return tax;
 }
 
 export interface AmortizeVsInvestResult {
@@ -76,8 +95,11 @@ export function calculateAmortizeVsInvest(
   const grossReturn = Math.max(0, input.expectedGrossReturnPct) / 100;
   const grossFinalValue = effectiveLumpSum * Math.pow(1 + grossReturn, years);
   const grossGain = Math.max(0, grossFinalValue - effectiveLumpSum);
-  const taxRate = Math.max(0, Math.min(30, input.capitalGainsTaxPct)) / 100;
-  const taxesOnGain = grossGain * taxRate;
+  const useProgressive = input.useProgressiveSpainTax !== false;
+  const taxRate = Math.max(0, Math.min(35, input.capitalGainsTaxPct)) / 100;
+  const taxesOnGain = useProgressive
+    ? calculateSpanishSavingsTax(grossGain)
+    : grossGain * taxRate;
   const netGain = grossGain - taxesOnGain;
   const netFinalValue = effectiveLumpSum + netGain;
   const effectiveNetReturnPct =

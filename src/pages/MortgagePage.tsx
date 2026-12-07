@@ -127,7 +127,7 @@ export const MortgagePage: React.FC = () => {
       ? 'Fija'
       : input.type === 'variable'
         ? 'Variable'
-        : `Mixta (${input.mixedFixedYears}a fija)`;
+        : `Mixta (${result.effectiveMixedFixedYears}a fija)`;
 
   const defaultCompareName = `Hipoteca ${typeLabel} · ${formatPct(result.initialTinPct)} (${input.years}a)`;
 
@@ -522,7 +522,7 @@ export const MortgagePage: React.FC = () => {
               <div>
                 <p className="text-xs font-extrabold uppercase tracking-wider text-teal-700 dark:text-teal-400">
                   {input.type === 'mixed'
-                    ? `Cuota tramo fijo (primeros ${input.mixedFixedYears} años)`
+                    ? `Cuota tramo fijo (primeros ${result.effectiveMixedFixedYears} años)`
                     : 'Cuota mensual estimada'}
                 </p>
                 <p className="text-4xl sm:text-5xl font-extrabold font-mono tabular-nums text-slate-900 dark:text-white mt-1">

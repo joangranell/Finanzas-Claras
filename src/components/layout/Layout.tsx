@@ -12,10 +12,11 @@ import { CompareDock } from '../ui/CompareDock';
 import { CookieBanner } from '../ui/CookieBanner';
 
 export const Layout: React.FC<{ children: React.ReactNode }> = ({ children }) => {
-  const { toastMessage, route, showToast } = useApp();
+  const { toastMessage, route, scenarios, showToast } = useApp();
   const [cookieBannerVisible, setCookieBannerVisible] = useState<boolean>(
     () => getSavedConsent() === null
   );
+  const hasCompareDock = scenarios.length > 0 && route !== 'comparar';
 
   const handleCookieChoice = (choice: ConsentChoice) => {
     updateAnalyticsConsent(choice, route);
@@ -37,7 +38,11 @@ export const Layout: React.FC<{ children: React.ReactNode }> = ({ children }) =>
 
       <CompareDock />
 
-      <CookieBanner visible={cookieBannerVisible} onChoice={handleCookieChoice} />
+      <CookieBanner
+        visible={cookieBannerVisible}
+        lifted={hasCompareDock}
+        onChoice={handleCookieChoice}
+      />
 
       {toastMessage && (
         <div className="no-print fixed top-20 right-4 z-50 rounded-xl bg-slate-900 dark:bg-teal-600 text-white px-4 py-2.5 text-xs font-bold shadow-xl border border-slate-700 dark:border-teal-400">

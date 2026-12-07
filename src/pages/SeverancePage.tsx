@@ -301,6 +301,12 @@ export const SeverancePage: React.FC = () => {
               </div>
             </div>
 
+            {result.datesInverted && (
+              <div className="rounded-xl bg-rose-50 dark:bg-rose-950/40 border border-rose-200 dark:border-rose-800 p-3 text-xs font-semibold text-rose-800 dark:text-rose-200">
+                La fecha de baja es anterior a la fecha de inicio del contrato. Ajusta las fechas para obtener un cálculo real.
+              </div>
+            )}
+
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-1">
               <div>
                 <label className="block text-xs font-bold text-slate-600 dark:text-slate-300 mb-1.5">

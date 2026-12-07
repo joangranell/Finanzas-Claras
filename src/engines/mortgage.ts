@@ -44,7 +44,6 @@ export interface MortgageInput {
   openingFeePct: number; // Comisión de apertura (%)
   annualLinkedCosts: number; // Coste anual de seguros/productos vinculados (€)
   monthlyNetIncome: number; // Ingresos netos del hogar (para tasa de esfuerzo)
-  extraAnnualAmortization?: number; // Amortización extra opcional anual
 }
 
 export interface MortgageYearRow {
@@ -84,6 +83,7 @@ export interface MortgageResult {
   totalInitialCashNeeded: number; // 20% mínimo orientativo o entrada real + gastos
   savingsShortfall: number; // > 0 si los ahorros no alcanzan ni para gastos
   openingFeeAmount: number;
+  effectiveMixedFixedYears: number;
   initialMonthlyPayment: number;
   variablePhaseMonthlyPayment: number | null; // Solo relevante en mixta
   initialTinPct: number;
@@ -134,8 +134,11 @@ export function calculateMortgage(input: MortgageInput): MortgageResult {
 
   const mixedFixedMonths =
     input.type === 'mixed'
-      ? Math.min(totalMonths - 12, Math.max(12, Math.round(input.mixedFixedYears) * 12))
+      ? totalMonths <= 12
+        ? totalMonths
+        : Math.min(totalMonths - 12, Math.max(12, Math.round(input.mixedFixedYears) * 12))
       : 0;
+  const effectiveMixedFixedYears = Math.round(mixedFixedMonths / 12);
 
   let balance = loanAmount;
   let cumulativeInterest = 0;
@@ -207,10 +210,11 @@ export function calculateMortgage(input: MortgageInput): MortgageResult {
   }
 
   // Cálculo de TAE real incluyendo apertura, tasación y coste de productos vinculados
-  const estimatedTaePct = calculateEffectiveTAE(
-    Math.max(1, loanAmount - openingFeeAmount - appraisal),
-    monthlyCashflows
-  );
+  const netLoanReceived = loanAmount - openingFeeAmount - appraisal;
+  const estimatedTaePct =
+    loanAmount <= 0 || netLoanReceived <= 0
+      ? 0
+      : calculateEffectiveTAE(netLoanReceived, monthlyCashflows);
 
   const totalLinkedCosts = Math.max(0, input.annualLinkedCosts) * years;
   const totalPaidToBank = loanAmount + cumulativeInterest + openingFeeAmount + totalLinkedCosts;
@@ -264,6 +268,7 @@ export function calculateMortgage(input: MortgageInput): MortgageResult {
     totalInitialCashNeeded,
     savingsShortfall,
     openingFeeAmount,
+    effectiveMixedFixedYears,
     initialMonthlyPayment,
     variablePhaseMonthlyPayment,
     initialTinPct,

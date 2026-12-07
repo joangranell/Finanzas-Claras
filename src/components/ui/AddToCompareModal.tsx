@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { Scale, X } from 'lucide-react';
 
 interface AddToCompareModalProps {
@@ -18,9 +18,18 @@ export const AddToCompareModal: React.FC<AddToCompareModalProps> = ({
 }) => {
   const [name, setName] = useState(defaultName);
 
-  React.useEffect(() => {
+  useEffect(() => {
     if (open) setName(defaultName);
   }, [open, defaultName]);
+
+  useEffect(() => {
+    if (!open) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') onClose();
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [open, onClose]);
 
   if (!open) return null;
 
@@ -32,15 +41,24 @@ export const AddToCompareModal: React.FC<AddToCompareModalProps> = ({
   };
 
   return (
-    <div className="no-print fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/60 backdrop-blur-xs">
-      <div className="w-full max-w-md rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 shadow-2xl p-6">
+    <div
+      className="no-print fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/60 backdrop-blur-xs"
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby="compare-modal-title"
+      onClick={onClose}
+    >
+      <div
+        onClick={(e) => e.stopPropagation()}
+        className="w-full max-w-md rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 shadow-2xl p-6"
+      >
         <div className="flex items-center justify-between mb-4">
           <div className="flex items-center gap-2.5">
             <div className="w-9 h-9 rounded-xl bg-teal-100 dark:bg-teal-900/60 text-teal-700 dark:text-teal-300 grid place-items-center">
               <Scale className="w-5 h-5" />
             </div>
             <div>
-              <h3 className="text-base font-extrabold text-slate-900 dark:text-white">
+              <h3 id="compare-modal-title" className="text-base font-extrabold text-slate-900 dark:text-white">
                 Añadir para comparar
               </h3>
               <p className="text-xs text-slate-500 dark:text-slate-400">{subtitle}</p>
@@ -49,6 +67,7 @@ export const AddToCompareModal: React.FC<AddToCompareModalProps> = ({
           <button
             type="button"
             onClick={onClose}
+            aria-label="Cerrar ventana"
             className="p-1.5 rounded-lg text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800"
           >
             <X className="w-4 h-4" />
@@ -57,10 +76,14 @@ export const AddToCompareModal: React.FC<AddToCompareModalProps> = ({
 
         <form onSubmit={handleSubmit} className="space-y-4">
           <div>
-            <label className="block text-xs font-bold uppercase tracking-wider text-slate-600 dark:text-slate-300 mb-1.5">
+            <label
+              htmlFor="compare-scenario-name"
+              className="block text-xs font-bold uppercase tracking-wider text-slate-600 dark:text-slate-300 mb-1.5"
+            >
               Nombre para identificar esta opción
             </label>
             <input
+              id="compare-scenario-name"
               type="text"
               autoFocus
               value={name}

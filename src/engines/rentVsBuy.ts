@@ -43,8 +43,8 @@ export function calculateRentVsBuy(input: RentVsBuyInput): RentVsBuyResult {
   const monthlyMortgage = calculateMonthlyPayment(loanAmount, input.mortgageTinPct, mortgageMonths);
   const monthlyMortgageRate = Math.max(0, input.mortgageTinPct) / 100 / 12;
 
-  // Quien alquila invierte TODO el capital inicial que habría destinado a entrada + gastos de compra
-  let rentPortfolio = downPayment + buyingExpenses;
+  // Quien alquila invierte el capital inicial real disponible (hasta cubrir entrada + gastos de compra)
+  let rentPortfolio = Math.min(Math.max(0, input.initialSavings), downPayment + buyingExpenses);
   const monthlyInvestRate = Math.max(0, input.investmentReturnPct) / 100 / 12;
 
   let homeValue = price;
@@ -78,9 +78,12 @@ export function calculateRentVsBuy(input: RentVsBuyInput): RentVsBuyResult {
       rentCumulativeOutflow += totalRentMonthCost;
 
       // Diferencia mensual: si alquilar es más barato, el inquilino invierte el ahorro;
-      // si comprar es más barato, la cartera del inquilino crece menos (o descuenta la diferencia)
+      // si el saldo está en positivo capitaliza, si es negativo no genera rentabilidad ficticia
       const monthlyDiff = totalBuyMonthCost - totalRentMonthCost;
-      rentPortfolio = rentPortfolio * (1 + monthlyInvestRate) + monthlyDiff;
+      rentPortfolio =
+        rentPortfolio > 0
+          ? rentPortfolio * (1 + monthlyInvestRate) + monthlyDiff
+          : rentPortfolio + monthlyDiff;
     }
 
     homeValue *= 1 + input.annualHomeAppreciationPct / 100;

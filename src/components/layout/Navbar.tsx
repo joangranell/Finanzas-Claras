@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { BookOpen, ChevronDown, Menu, Moon, Scale, Sun, X } from 'lucide-react';
 import { BRAND } from '../../config/brand';
 import { RouteId, useApp } from '../../store/AppContext';
@@ -27,6 +27,18 @@ export const Navbar: React.FC = () => {
   const { route, navigate, darkMode, toggleDarkMode, scenarios } = useApp();
   const [menuOpen, setMenuOpen] = useState(false);
   const [mobileOpen, setMobileOpen] = useState(false);
+
+  useEffect(() => {
+    if (!menuOpen && !mobileOpen) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        setMenuOpen(false);
+        setMobileOpen(false);
+      }
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [menuOpen, mobileOpen]);
 
   const isSimRoute = [...CORE_SIMULATORS, ...EXTRA_SIMULATORS].some((s) => s.id === route);
 

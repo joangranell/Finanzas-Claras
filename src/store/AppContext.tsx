@@ -138,6 +138,14 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     trackPageView(route);
   }, [route]);
 
+  useEffect(() => {
+    const onPopState = () => {
+      setRoute(getInitialRoute());
+    };
+    window.addEventListener('popstate', onPopState);
+    return () => window.removeEventListener('popstate', onPopState);
+  }, []);
+
   const showToast = (msg: string) => {
     setToastMessage(msg);
   };
@@ -155,6 +163,18 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     } else if (to !== 'glosario') {
       setGlossaryFocusId(null);
     }
+
+    try {
+      const url = new URL(window.location.href);
+      url.search = to === 'home' ? '' : `?sim=${to}`;
+      url.hash = '';
+      if (url.toString() !== window.location.href) {
+        window.history.pushState({ route: to }, '', url.toString());
+      }
+    } catch {
+      // ignore history errors in restricted frames
+    }
+
     window.scrollTo({ top: 0, behavior: 'smooth' });
   };
 

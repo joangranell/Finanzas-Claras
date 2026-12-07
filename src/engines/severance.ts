@@ -20,6 +20,7 @@ export interface SeveranceInput {
 }
 
 export interface SeveranceResult {
+  datesInverted: boolean;
   seniorityYears: number;
   seniorityDays: number;
   dailyGrossSalary: number;
@@ -42,6 +43,7 @@ export interface SeveranceResult {
 }
 
 const REFORM_DATE = new Date('2012-02-12T00:00:00');
+const POST_REFORM_START = new Date('2012-02-13T00:00:00');
 const WORKER_SS_RATE = 0.0648; // 4,70% CC + 1,55% Desempleo + 0,10% FP + 0,13% MEI
 
 function parseDateSafe(str: string): Date {
@@ -57,7 +59,8 @@ function diffDaysInclusive(a: Date, b: Date): number {
 export function calculateSeverance(input: SeveranceInput): SeveranceResult {
   const start = parseDateSafe(input.startDate);
   const end = parseDateSafe(input.endDate);
-  const validEnd = end >= start ? end : start;
+  const datesInverted = end < start;
+  const validEnd = datesInverted ? start : end;
 
   const grossAnnual = Math.max(0, input.grossAnnualSalary);
   const dailyGrossSalary = grossAnnual / 365;
@@ -162,7 +165,8 @@ export function calculateSeverance(input: SeveranceInput): SeveranceResult {
   } else if (input.reason === 'unfair') {
     if (start < REFORM_DATE) {
       const preDays = diffDaysInclusive(start, validEnd < REFORM_DATE ? validEnd : REFORM_DATE);
-      const postDays = validEnd > REFORM_DATE ? diffDaysInclusive(REFORM_DATE, validEnd) : 0;
+      const postDays =
+        validEnd >= POST_REFORM_START ? diffDaysInclusive(POST_REFORM_START, validEnd) : 0;
       const preYears = Math.ceil(preDays / 30.4375) / 12;
       const postYears = postDays > 0 ? Math.ceil(postDays / 30.4375) / 12 : 0;
 
@@ -200,6 +204,7 @@ export function calculateSeverance(input: SeveranceInput): SeveranceResult {
     exemptIndemnizacion + taxableIndemnizacion * (1 - Math.max(0, Math.min(47, input.irpfPct)) / 100);
 
   return {
+    datesInverted,
     seniorityYears,
     seniorityDays,
     dailyGrossSalary,

@@ -4,14 +4,23 @@ import { ConsentChoice } from '../../utils/analytics';
 
 interface CookieBannerProps {
   visible: boolean;
+  lifted?: boolean;
   onChoice: (choice: ConsentChoice) => void;
 }
 
-export const CookieBanner: React.FC<CookieBannerProps> = ({ visible, onChoice }) => {
+export const CookieBanner: React.FC<CookieBannerProps> = ({
+  visible,
+  lifted = false,
+  onChoice,
+}) => {
   if (!visible) return null;
 
   return (
-    <div className="no-print fixed bottom-4 left-4 right-4 sm:right-auto sm:max-w-md z-50 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 shadow-2xl p-4 space-y-3">
+    <div
+      className={`no-print fixed ${
+        lifted ? 'bottom-24' : 'bottom-4'
+      } left-4 right-4 sm:right-auto sm:max-w-md z-50 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 shadow-2xl p-4 space-y-3 transition-all`}
+    >
       <div className="flex items-start gap-3">
         <div className="w-9 h-9 rounded-xl bg-teal-50 dark:bg-teal-950 text-teal-700 dark:text-teal-300 grid place-items-center shrink-0">
           <Cookie className="w-5 h-5" />

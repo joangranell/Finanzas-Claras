@@ -202,6 +202,23 @@ export const PayrollPage: React.FC = () => {
             unit="hijos"
             hint="Aumenta el mínimo familiar exento de IRPF"
           />
+
+          <label className="flex items-center justify-between gap-3 p-3 rounded-xl bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 cursor-pointer">
+            <div>
+              <span className="block text-xs font-bold text-slate-800 dark:text-slate-200">
+                Contribuyente mayor de 65 años
+              </span>
+              <span className="block text-[11px] text-slate-500">
+                Incrementa el mínimo personal exento (+1.150 €)
+              </span>
+            </div>
+            <input
+              type="checkbox"
+              checked={input.ageOver65}
+              onChange={(e) => update('ageOver65', e.target.checked)}
+              className="w-4 h-4 accent-teal-600 rounded"
+            />
+          </label>
         </div>
 
         <div className="lg:col-span-7 space-y-5">

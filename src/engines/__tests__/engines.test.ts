@@ -7,7 +7,7 @@ import { calculateCompound } from '../compound';
 import { calculateRentVsBuy } from '../rentVsBuy';
 import { calculatePayroll } from '../payroll';
 import { calculateDebtCapacity } from '../debtCapacity';
-import { calculateAmortizeVsInvest } from '../amortizeVsInvest';
+import { calculateAmortizeVsInvest, calculateSpanishSavingsTax } from '../amortizeVsInvest';
 import { calculateSubrogation } from '../subrogation';
 
 describe('Motores de Cálculo Financiero', () => {
@@ -211,5 +211,94 @@ describe('Motores de Cálculo Financiero', () => {
     expect(res.breakEvenMonths).not.toBeNull();
     expect(res.breakEvenMonths!).toBeLessThan(12);
     expect(res.netTotalSavings).toBeGreaterThan(20000);
+  });
+
+  it('maneja casos límite: hipoteca con 100% ahorro y mixta con tramo fijo superior al plazo', () => {
+    const noLoan = calculateMortgage({
+      propertyPrice: 200000,
+      savings: 250000,
+      years: 20,
+      type: 'fixed',
+      fixedTinPct: 3.0,
+      euriborPct: 2.5,
+      spreadPct: 0.7,
+      mixedFixedYears: 5,
+      propertyType: 'second_hand',
+      regionId: 'madrid',
+      openingFeePct: 1,
+      annualLinkedCosts: 400,
+      monthlyNetIncome: 3000,
+    });
+    expect(noLoan.loanAmount).toBe(0);
+    expect(noLoan.estimatedTaePct).toBe(0);
+
+    const shortMixed = calculateMortgage({
+      propertyPrice: 200000,
+      savings: 60000,
+      years: 5,
+      type: 'mixed',
+      fixedTinPct: 2.5,
+      euriborPct: 3.0,
+      spreadPct: 0.7,
+      mixedFixedYears: 10,
+      propertyType: 'second_hand',
+      regionId: 'madrid',
+      openingFeePct: 0,
+      annualLinkedCosts: 0,
+      monthlyNetIncome: 3000,
+    });
+    expect(shortMixed.effectiveMixedFixedYears).toBe(4);
+  });
+
+  it('maneja casos límite en finiquitos: fechas invertidas y despido improcedente pre-2012 sin doble conteo', () => {
+    const inverted = calculateSeverance({
+      grossAnnualSalary: 30000,
+      numPays: 14,
+      extraPayAccrual: 'semestral',
+      startDate: '2026-06-01',
+      endDate: '2025-01-01',
+      reason: 'voluntary',
+      annualVacationDays: 30,
+      vacationDaysTaken: 0,
+      unfulfilledNoticeDays: 0,
+      irpfPct: 15,
+    });
+    expect(inverted.datesInverted).toBe(true);
+
+    const pre2012 = calculateSeverance({
+      grossAnnualSalary: 36500,
+      numPays: 12,
+      extraPayAccrual: 'semestral',
+      startDate: '2010-02-12',
+      endDate: '2012-02-12',
+      reason: 'unfair',
+      annualVacationDays: 30,
+      vacationDaysTaken: 0,
+      unfulfilledNoticeDays: 0,
+      irpfPct: 18,
+    });
+    expect(pre2012.datesInverted).toBe(false);
+    expect(pre2012.indemnizacionAmount).toBeGreaterThan(8000);
+  });
+
+  it('maneja casos límite en alquilar vs comprar e impuesto del ahorro progresivo España', () => {
+    const lowSavings = calculateRentVsBuy({
+      propertyPrice: 250000,
+      initialSavings: 5000, // Menor que los impuestos de compra (25.000 €)
+      buyingTaxesAndCostsPct: 10,
+      mortgageTinPct: 3.0,
+      mortgageYears: 25,
+      annualMaintenanceAndIbiPct: 1.2,
+      annualHomeAppreciationPct: 2.0,
+      monthlyRent: 2200, // Alquiler mucho más caro que hipoteca
+      annualRentIncreasePct: 3.0,
+      investmentReturnPct: 6.0,
+      horizonYears: 10,
+    });
+    expect(lowSavings.rentNetWorthAtHorizon).toBe(0);
+    expect(lowSavings.winner).toBe('buy');
+
+    // 10.000 € de plusvalía: 6.000 * 19% (1.140) + 4.000 * 21% (840) = 1.980 €
+    expect(calculateSpanishSavingsTax(10000)).toBeCloseTo(1980, 2);
   });
 });
