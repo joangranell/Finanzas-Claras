@@ -57,8 +57,8 @@ interface AppContextValue {
   showToast: (msg: string) => void;
 }
 
-const STORAGE_SCENARIOS_KEY = 'financlara_scenarios_v1';
-const STORAGE_THEME_KEY = 'financlara_theme_v1';
+const STORAGE_SCENARIOS_KEY = 'finanzas_claras_scenarios_v1';
+const STORAGE_THEME_KEY = 'finanzas_claras_theme_v1';
 
 const AppContext = createContext<AppContextValue | null>(null);
 
