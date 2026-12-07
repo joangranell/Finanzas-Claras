@@ -1,0 +1,383 @@
+import React, { useMemo, useState } from 'react';
+import {
+  Bar,
+  BarChart,
+  CartesianGrid,
+  Legend,
+  ResponsiveContainer,
+  Tooltip,
+  XAxis,
+  YAxis,
+} from 'recharts';
+import { ArrowRight, Award, Printer, Scale, Trash2 } from 'lucide-react';
+import { ComparisonCategory, RouteId, SavedScenario, useApp } from '../store/AppContext';
+import { ConceptBadge } from '../components/ui/ConceptBadge';
+import { formatEur } from '../utils/format';
+
+const CATEGORY_META: Record<
+  ComparisonCategory,
+  { label: string; route: RouteId; tip: string }
+> = {
+  hipoteca: {
+    label: 'Hipotecas',
+    route: 'hipoteca',
+    tip: 'Para comparar ofertas de bancos de forma justa, fíjate especialmente en la TAE estimada (incluye comisiones y seguros), los intereses totales y la cuota bajo estrés si el tipo es variable o mixto.',
+  },
+  prestamo: {
+    label: 'Préstamos Personales',
+    route: 'prestamo',
+    tip: 'Dos préstamos con el mismo TIN pueden tener costes muy distintos. Compara siempre la TAE real y el sobrecoste total en euros.',
+  },
+  finiquito: {
+    label: 'Finiquitos',
+    route: 'finiquito',
+    tip: 'Compara distintos escenarios de salida (baja voluntaria, despido objetivo o improcedente) viendo por separado el finiquito tributable y la indemnización exenta.',
+  },
+  compuesto: {
+    label: 'Interés Compuesto',
+    route: 'compuesto',
+    tip: 'Compara distintas aportaciones, plazos o rentabilidades observando tanto el saldo nominal como el poder adquisitivo real ajustado por inflación.',
+  },
+  nomina: {
+    label: 'Nóminas (Bruto → Neto)',
+    route: 'nomina',
+    tip: 'Compara dos ofertas salariales mirando el salario neto anual y el tipo efectivo de IRPF (no solo el tramo marginal).',
+  },
+};
+
+function findBestIndices(items: SavedScenario[], metricKey: string, better: 'lower' | 'higher' | 'neutral'): Set<number> {
+  const winners = new Set<number>();
+  if (better === 'neutral' || items.length < 2) return winners;
+  const vals = items.map((it) => it.metrics.find((m) => m.key === metricKey)?.value);
+  const valid = vals.filter((v): v is number => typeof v === 'number' && Number.isFinite(v));
+  if (valid.length < 2) return winners;
+  const target = better === 'lower' ? Math.min(...valid) : Math.max(...valid);
+  vals.forEach((v, idx) => {
+    if (v !== undefined && Math.abs(v - target) < 0.01) winners.add(idx);
+  });
+  return winners;
+}
+
+export const ComparePage: React.FC = () => {
+  const { scenarios, removeScenario, clearScenariosByCategory, navigate } = useApp();
+
+  const availableCategories = useMemo(() => {
+    const set = new Set<ComparisonCategory>();
+    scenarios.forEach((s) => set.add(s.category));
+    return Array.from(set);
+  }, [scenarios]);
+
+  const [activeCategory, setActiveCategory] = useState<ComparisonCategory>(
+    availableCategories[0] ?? 'hipoteca'
+  );
+
+  const effectiveCategory = availableCategories.includes(activeCategory)
+    ? activeCategory
+    : availableCategories[0] ?? 'hipoteca';
+
+  const currentItems = useMemo(
+    () => scenarios.filter((s) => s.category === effectiveCategory),
+    [scenarios, effectiveCategory]
+  );
+
+  const metricDefs = useMemo(() => {
+    if (currentItems.length === 0) return [];
+    return currentItems[0].metrics.map((m) => ({
+      key: m.key,
+      label: m.label,
+      better: m.better,
+      glossaryId: m.glossaryId,
+    }));
+  }, [currentItems]);
+
+  // Veredicto automático sencillo
+  const verdict = useMemo(() => {
+    if (currentItems.length < 2) return null;
+    if (effectiveCategory === 'hipoteca' || effectiveCategory === 'prestamo') {
+      const sortedByTotal = [...currentItems].sort((a, b) => {
+        const va = a.metrics.find((m) => m.key === 'totalCost')?.value ?? Infinity;
+        const vb = b.metrics.find((m) => m.key === 'totalCost')?.value ?? Infinity;
+        return va - vb;
+      });
+      const cheapest = sortedByTotal[0];
+      const mostExpensive = sortedByTotal[sortedByTotal.length - 1];
+      const cVal = cheapest.metrics.find((m) => m.key === 'totalCost')?.value ?? 0;
+      const eVal = mostExpensive.metrics.find((m) => m.key === 'totalCost')?.value ?? 0;
+      const diff = Math.max(0, eVal - cVal);
+
+      const sortedByQuota = [...currentItems].sort((a, b) => {
+        const va = a.metrics.find((m) => m.key === 'monthly')?.value ?? Infinity;
+        const vb = b.metrics.find((m) => m.key === 'monthly')?.value ?? Infinity;
+        return va - vb;
+      });
+      const lowestQuota = sortedByQuota[0];
+
+      return `La opción más económica en coste total es "${cheapest.name}", ahorrando ${formatEur(diff)} frente a "${mostExpensive.name}". ${
+        lowestQuota.id !== cheapest.id
+          ? `Si priorizas liquidez mes a mes, "${lowestQuota.name}" tiene la cuota inicial más baja.`
+          : 'Además, también ofrece la cuota mensual inicial más baja.'
+      }`;
+    }
+
+    if (effectiveCategory === 'finiquito' || effectiveCategory === 'nomina' || effectiveCategory === 'compuesto') {
+      const key =
+        effectiveCategory === 'finiquito'
+          ? 'totalNet'
+          : effectiveCategory === 'nomina'
+            ? 'netAnnual'
+            : 'finalNominal';
+      const sorted = [...currentItems].sort((a, b) => {
+        const va = a.metrics.find((m) => m.key === key)?.value ?? 0;
+        const vb = b.metrics.find((m) => m.key === key)?.value ?? 0;
+        return vb - va;
+      });
+      const best = sorted[0];
+      const worst = sorted[sorted.length - 1];
+      const diff =
+        (best.metrics.find((m) => m.key === key)?.value ?? 0) -
+        (worst.metrics.find((m) => m.key === key)?.value ?? 0);
+      return `"${best.name}" obtiene el resultado económico más alto, con una ventaja de ${formatEur(diff)} frente a "${worst.name}".`;
+    }
+    return null;
+  }, [currentItems, effectiveCategory]);
+
+  const chartData = currentItems.map((s) => ({
+    name: s.name.length > 18 ? s.name.slice(0, 17) + '…' : s.name,
+    [s.chartValues.primaryLabel]: Math.round(s.chartValues.primaryValue),
+    [s.chartValues.secondaryLabel]: Math.round(s.chartValues.secondaryValue),
+  }));
+
+  if (scenarios.length === 0) {
+    return (
+      <div className="max-w-2xl mx-auto rounded-3xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 p-10 text-center space-y-4">
+        <div className="w-14 h-14 mx-auto rounded-2xl bg-teal-50 dark:bg-teal-950 text-teal-600 dark:text-teal-400 grid place-items-center">
+          <Scale className="w-7 h-7" />
+        </div>
+        <h1 className="text-2xl font-extrabold text-slate-900 dark:text-white">
+          Tu Comparador Multi-Escenario está vacío
+        </h1>
+        <p className="text-sm text-slate-600 dark:text-slate-400 leading-relaxed">
+          Entra en cualquier simulador (por ejemplo <strong>Hipotecas</strong> o <strong>Préstamo Personal</strong>),
+          configura la oferta de un banco y pulsa <strong>"+ Añadir para comparar"</strong>. Repite con una segunda oferta
+          para enfrentarlas lado a lado aquí.
+        </p>
+        <div className="flex justify-center gap-3 pt-2 flex-wrap">
+          <button
+            type="button"
+            onClick={() => navigate('hipoteca')}
+            className="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl bg-teal-600 hover:bg-teal-700 text-white text-sm font-bold"
+          >
+            Simular Hipotecas <ArrowRight className="w-4 h-4" />
+          </button>
+          <button
+            type="button"
+            onClick={() => navigate('prestamo')}
+            className="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-800 dark:text-slate-100 text-sm font-bold"
+          >
+            Simular Préstamo
+          </button>
+        </div>
+      </div>
+    );
+  }
+
+  return (
+    <div className="space-y-7">
+      <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4">
+        <div>
+          <span className="inline-block text-[11px] font-extrabold uppercase tracking-widest text-teal-700 dark:text-teal-400 bg-teal-50 dark:bg-teal-950/60 border border-teal-200 dark:border-teal-800 px-2.5 py-0.5 rounded-full mb-2">
+            Comparador Multi-Escenario
+          </span>
+          <h1 className="text-3xl font-extrabold tracking-tight text-slate-900 dark:text-white">
+            Compara tus escenarios lado a lado
+          </h1>
+        </div>
+
+        <div className="no-print flex items-center gap-2 flex-wrap">
+          <button
+            type="button"
+            onClick={() => navigate(CATEGORY_META[effectiveCategory].route)}
+            className="px-3.5 py-2 rounded-xl bg-teal-600 hover:bg-teal-700 text-white text-xs font-bold"
+          >
+            + Añadir otra opción de {CATEGORY_META[effectiveCategory].label}
+          </button>
+          <button
+            type="button"
+            onClick={() => window.print()}
+            className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 text-xs font-bold"
+          >
+            <Printer className="w-3.5 h-3.5" />
+            Exportar PDF
+          </button>
+          <button
+            type="button"
+            onClick={() => clearScenariosByCategory(effectiveCategory)}
+            className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-rose-50 dark:bg-rose-950/50 text-rose-700 dark:text-rose-300 border border-rose-200 dark:border-rose-800 text-xs font-bold hover:bg-rose-100"
+          >
+            <Trash2 className="w-3.5 h-3.5" />
+            Vaciar grupo
+          </button>
+        </div>
+      </div>
+
+      {/* Category tabs */}
+      <div className="no-print flex flex-wrap gap-2">
+        {availableCategories.map((cat) => {
+          const count = scenarios.filter((s) => s.category === cat).length;
+          return (
+            <button
+              key={cat}
+              type="button"
+              onClick={() => setActiveCategory(cat)}
+              className={`px-4 py-2 rounded-xl text-xs font-extrabold transition-colors border ${
+                effectiveCategory === cat
+                  ? 'bg-slate-900 dark:bg-teal-600 text-white border-transparent'
+                  : 'bg-white dark:bg-slate-900 text-slate-700 dark:text-slate-300 border-slate-200 dark:border-slate-800 hover:border-teal-500'
+              }`}
+            >
+              {CATEGORY_META[cat].label} ({count})
+            </button>
+          );
+        })}
+      </div>
+
+      {/* Educational tip */}
+      <div className="rounded-2xl bg-indigo-50/80 dark:bg-indigo-950/30 border border-indigo-200 dark:border-indigo-900 p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+        <p className="text-xs sm:text-sm text-indigo-950 dark:text-indigo-100 leading-relaxed">
+          <strong>Guía para comparar:</strong> {CATEGORY_META[effectiveCategory].tip}
+        </p>
+        {(effectiveCategory === 'hipoteca' || effectiveCategory === 'prestamo') && (
+          <div className="shrink-0">
+            <ConceptBadge glossaryId="tae" label="¿Por qué comparar con la TAE?" />
+          </div>
+        )}
+      </div>
+
+      {/* Verdict banner */}
+      {verdict && (
+        <div className="rounded-2xl bg-gradient-to-r from-teal-700 to-emerald-700 text-white p-5 flex items-start gap-3 shadow-md">
+          <Award className="w-6 h-6 text-teal-200 shrink-0 mt-0.5" />
+          <div>
+            <p className="text-xs font-extrabold uppercase tracking-wider text-teal-200">
+              Veredicto automático
+            </p>
+            <p className="text-sm sm:text-base font-semibold mt-0.5">{verdict}</p>
+          </div>
+        </div>
+      )}
+
+      {currentItems.length === 1 && (
+        <div className="rounded-2xl bg-amber-50 dark:bg-amber-950/30 border border-amber-200 dark:border-amber-800 p-4 text-xs sm:text-sm text-amber-900 dark:text-amber-200">
+          Tienes <strong>1 escenario</strong> guardado en {CATEGORY_META[effectiveCategory].label}. Vuelve al simulador, cambia las condiciones (por ejemplo las de otro banco) y añade al menos una segunda opción para ver el ganador en cada fila.
+        </div>
+      )}
+
+      {/* Comparison Table */}
+      <div className="overflow-x-auto rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 shadow-xs">
+        <table className="w-full text-left border-collapse text-sm">
+          <thead>
+            <tr className="border-b border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-950/60">
+              <th className="p-4 text-xs font-extrabold uppercase tracking-wider text-slate-500 dark:text-slate-400 min-w-[200px]">
+                Concepto / Métrica
+              </th>
+              {currentItems.map((item) => (
+                <th key={item.id} className="p-4 min-w-[200px]">
+                  <div className="flex items-start justify-between gap-2">
+                    <div>
+                      <p className="font-extrabold text-slate-900 dark:text-white text-sm">
+                        {item.name}
+                      </p>
+                      <p className="text-[11px] font-medium text-slate-500 dark:text-slate-400 mt-0.5">
+                        {item.subtitle}
+                      </p>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => removeScenario(item.id)}
+                      title="Eliminar escenario"
+                      className="no-print p-1 rounded-lg text-slate-400 hover:text-rose-600 hover:bg-rose-50 dark:hover:bg-rose-950"
+                    >
+                      <Trash2 className="w-3.5 h-3.5" />
+                    </button>
+                  </div>
+                </th>
+              ))}
+            </tr>
+          </thead>
+          <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
+            {metricDefs.map((def) => {
+              const bestSet = findBestIndices(currentItems, def.key, def.better);
+              return (
+                <tr key={def.key} className="hover:bg-slate-50/70 dark:hover:bg-slate-800/40">
+                  <td className="p-4 font-semibold text-slate-700 dark:text-slate-200">
+                    <div className="flex flex-col gap-1 items-start">
+                      <span>{def.label}</span>
+                      {def.glossaryId && <ConceptBadge glossaryId={def.glossaryId} compact />}
+                    </div>
+                  </td>
+                  {currentItems.map((item, idx) => {
+                    const metric = item.metrics.find((m) => m.key === def.key);
+                    const isBest = bestSet.has(idx);
+                    return (
+                      <td key={item.id} className="p-4 font-mono tabular-nums">
+                        {isBest ? (
+                          <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-emerald-100 dark:bg-emerald-950/80 text-emerald-800 dark:text-emerald-300 font-extrabold text-xs sm:text-sm">
+                            {metric?.formatted ?? '—'} ✓
+                          </span>
+                        ) : (
+                          <span className="font-semibold text-slate-800 dark:text-slate-200">
+                            {metric?.formatted ?? '—'}
+                          </span>
+                        )}
+                      </td>
+                    );
+                  })}
+                </tr>
+              );
+            })}
+            <tr>
+              <td className="p-4 font-semibold text-slate-700 dark:text-slate-200">
+                Lectura rápida
+              </td>
+              {currentItems.map((item) => (
+                <td key={item.id} className="p-4 text-xs text-slate-600 dark:text-slate-400">
+                  {item.highlightNote}
+                </td>
+              ))}
+            </tr>
+          </tbody>
+        </table>
+      </div>
+
+      {/* Visual Chart Comparison */}
+      {currentItems.length >= 2 && (
+        <div className="rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 p-6">
+          <h2 className="text-base font-extrabold text-slate-900 dark:text-white mb-4">
+            Comparativa visual ({currentItems[0].chartValues.primaryLabel} vs {currentItems[0].chartValues.secondaryLabel})
+          </h2>
+          <div className="h-72 w-full">
+            <ResponsiveContainer width="100%" height="100%">
+              <BarChart data={chartData} margin={{ top: 10, right: 20, left: 10, bottom: 5 }}>
+                <CartesianGrid strokeDasharray="3 3" stroke="#cbd5e1" opacity={0.35} />
+                <XAxis dataKey="name" tick={{ fontSize: 12 }} />
+                <YAxis tickFormatter={(v) => `${Math.round(v / 1000)}k €`} tick={{ fontSize: 12 }} />
+                <Tooltip formatter={(value: number) => formatEur(value)} />
+                <Legend />
+                <Bar
+                  dataKey={currentItems[0].chartValues.primaryLabel}
+                  fill="#0f766e"
+                  radius={[8, 8, 0, 0]}
+                />
+                <Bar
+                  dataKey={currentItems[0].chartValues.secondaryLabel}
+                  fill="#f59e0b"
+                  radius={[8, 8, 0, 0]}
+                />
+              </BarChart>
+            </ResponsiveContainer>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+};
