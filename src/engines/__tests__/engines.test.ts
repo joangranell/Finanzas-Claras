@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { calculateConstantLoanTAE, calculateMonthlyPayment } from '../financialMath';
-import { calculateMortgage } from '../mortgage';
+import { calculateMortgage, simulateEarlyRepaymentAtYear } from '../mortgage';
 import { calculatePersonalLoan } from '../personalLoan';
 import { calculateSeverance } from '../severance';
 import { calculateCompound } from '../compound';
@@ -300,5 +300,30 @@ describe('Motores de Cálculo Financiero', () => {
 
     // 10.000 € de plusvalía: 6.000 * 19% (1.140) + 4.000 * 21% (840) = 1.980 €
     expect(calculateSpanishSavingsTax(10000)).toBeCloseTo(1980, 2);
+  });
+
+  it('demuestra en amortización anticipada por año que amortizar pronto ahorra más que tarde', () => {
+    const mortgage = calculateMortgage({
+      propertyPrice: 240000,
+      savings: 75000,
+      years: 25,
+      type: 'fixed',
+      fixedTinPct: 3.1,
+      euriborPct: 2.5,
+      spreadPct: 0.65,
+      mixedFixedYears: 5,
+      propertyType: 'second_hand',
+      regionId: 'madrid',
+      openingFeePct: 0,
+      annualLinkedCosts: 0,
+      monthlyNetIncome: 3200,
+    });
+
+    const earlyYear2 = simulateEarlyRepaymentAtYear(mortgage, 10000, 2);
+    const lateYear15 = simulateEarlyRepaymentAtYear(mortgage, 10000, 15);
+
+    expect(earlyYear2.reduceTermInterestSaved).toBeGreaterThan(earlyYear2.reduceQuotaInterestSaved);
+    expect(earlyYear2.reduceTermInterestSaved).toBeGreaterThan(lateYear15.reduceTermInterestSaved * 2);
+    expect(earlyYear2.reduceTermMonthsSaved).toBeGreaterThan(lateYear15.reduceTermMonthsSaved);
   });
 });

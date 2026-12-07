@@ -67,7 +67,10 @@ export interface StressScenario {
 
 export interface EarlyRepaymentPreview {
   extraAmount: number;
+  atYear: number;
+  remainingBalanceAtYear: number;
   reduceQuotaNewPayment: number;
+  reduceQuotaMonthlySavings: number;
   reduceQuotaInterestSaved: number;
   reduceTermMonthsSaved: number;
   reduceTermInterestSaved: number;
@@ -289,12 +292,16 @@ export function simulateEarlyRepayment(
   loanAmount: number,
   annualTinPct: number,
   totalMonths: number,
-  extraAmount: number
+  extraAmount: number,
+  atYear = 1
 ): EarlyRepaymentPreview {
   if (loanAmount <= 0 || extraAmount <= 0 || extraAmount >= loanAmount || totalMonths <= 12) {
     return {
       extraAmount: 0,
+      atYear,
+      remainingBalanceAtYear: loanAmount,
       reduceQuotaNewPayment: 0,
+      reduceQuotaMonthlySavings: 0,
       reduceQuotaInterestSaved: 0,
       reduceTermMonthsSaved: 0,
       reduceTermInterestSaved: 0,
@@ -327,9 +334,60 @@ export function simulateEarlyRepayment(
 
   return {
     extraAmount,
+    atYear,
+    remainingBalanceAtYear: loanAmount,
     reduceQuotaNewPayment: newPayment,
+    reduceQuotaMonthlySavings: Math.max(0, origPayment - newPayment),
     reduceQuotaInterestSaved,
     reduceTermMonthsSaved: Math.max(0, totalMonths - monthsUsed),
     reduceTermInterestSaved: Math.max(0, origTotalInterest - interestUsed),
   };
+}
+
+/**
+ * Simula una amortización anticipada puntual de `extraAmount` al inicio del año `atYear`
+ * usando el saldo pendiente real y el tipo de interés vigente en ese tramo.
+ */
+export function simulateEarlyRepaymentAtYear(
+  result: MortgageResult,
+  extraAmount: number,
+  atYear: number
+): EarlyRepaymentPreview {
+  const totalYears = result.yearlySchedule.length;
+  if (totalYears < 2 || result.loanAmount <= 0 || extraAmount <= 0) {
+    return simulateEarlyRepayment(0, 0, 0, 0, 1);
+  }
+
+  const safeYear = Math.max(1, Math.min(totalYears, Math.round(atYear)));
+  // Saldo al inicio del año elegido (= saldo al final del año anterior, o loanAmount si año 1)
+  const remainingBalance =
+    safeYear === 1
+      ? result.loanAmount
+      : (result.yearlySchedule[safeYear - 2]?.endingBalance ?? result.loanAmount);
+
+  const remainingMonths = (totalYears - safeYear + 1) * 12;
+  const appliedTin =
+    result.yearlySchedule[safeYear - 1]?.tinAppliedPct ?? result.initialTinPct;
+
+  const clampedExtra = Math.min(extraAmount, Math.max(0, remainingBalance - 100));
+  if (clampedExtra <= 0 || remainingMonths <= 12) {
+    return {
+      extraAmount: 0,
+      atYear: safeYear,
+      remainingBalanceAtYear: remainingBalance,
+      reduceQuotaNewPayment: 0,
+      reduceQuotaMonthlySavings: 0,
+      reduceQuotaInterestSaved: 0,
+      reduceTermMonthsSaved: 0,
+      reduceTermInterestSaved: 0,
+    };
+  }
+
+  return simulateEarlyRepayment(
+    remainingBalance,
+    appliedTin,
+    remainingMonths,
+    clampedExtra,
+    safeYear
+  );
 }

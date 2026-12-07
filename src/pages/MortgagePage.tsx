@@ -23,6 +23,7 @@ import {
   MortgageInput,
   MortgageType,
   PropertyType,
+  simulateEarlyRepaymentAtYear,
   SPAIN_REGIONS,
 } from '../engines/mortgage';
 import { useApp } from '../store/AppContext';
@@ -85,12 +86,18 @@ export const MortgagePage: React.FC = () => {
   const [showTable, setShowTable] = useState(false);
   const [compareModalOpen, setCompareModalOpen] = useState(false);
   const [snapshotBeforeWhatIf, setSnapshotBeforeWhatIf] = useState<MortgageInput | null>(null);
+  const [earlyExtraAmount, setEarlyExtraAmount] = useState<number>(10000);
+  const [earlyAtYear, setEarlyAtYear] = useState<number>(2);
 
   const update = <K extends keyof MortgageInput>(key: K, val: MortgageInput[K]) => {
     setInput((prev) => ({ ...prev, [key]: val }));
   };
 
   const result = useMemo(() => calculateMortgage(input), [input]);
+  const earlyRepayment = useMemo(
+    () => simulateEarlyRepaymentAtYear(result, earlyExtraAmount, earlyAtYear),
+    [result, earlyExtraAmount, earlyAtYear]
+  );
 
   const applyWhatIf = (fn: (prev: MortgageInput) => MortgageInput) => {
     if (!snapshotBeforeWhatIf) setSnapshotBeforeWhatIf(input);
@@ -659,35 +666,87 @@ export const MortgagePage: React.FC = () => {
             </div>
           )}
 
-          {result.earlyRepaymentExample.extraAmount > 0 && (
-            <div className="rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 p-5 space-y-3">
+          {result.loanAmount > 5000 && input.years > 2 && (
+            <div className="rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 p-5 space-y-4">
               <div className="flex items-center justify-between flex-wrap gap-2">
-                <h3 className="text-sm font-extrabold text-slate-900 dark:text-white flex items-center gap-2">
-                  <CheckCircle2 className="w-4 h-4 text-teal-600" />
-                  Simulación rápida: si amortizas {formatEur(result.earlyRepaymentExample.extraAmount)} extra
-                </h3>
+                <div>
+                  <h3 className="text-sm font-extrabold text-slate-900 dark:text-white flex items-center gap-2">
+                    <CheckCircle2 className="w-4 h-4 text-teal-600" />
+                    Simulador interactivo de amortización anticipada
+                  </h3>
+                  <p className="text-[11px] text-slate-500 dark:text-slate-400">
+                    Mueve el importe y el año para ver por qué amortizar pronto ahorra mucho más.
+                  </p>
+                </div>
                 <ConceptBadge glossaryId="amortizacion-anticipada" label="¿Cuota o plazo?" compact />
               </div>
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs">
-                <div className="rounded-xl bg-slate-50 dark:bg-slate-800/70 p-3.5 space-y-1">
-                  <p className="font-extrabold text-slate-800 dark:text-slate-100">Opción A · Reducir cuota</p>
-                  <p className="text-slate-600 dark:text-slate-400">
-                    Tu cuota baja a <strong className="font-mono text-slate-900 dark:text-white">{formatEur(result.earlyRepaymentExample.reduceQuotaNewPayment)}/mes</strong>
-                  </p>
-                  <p className="text-teal-700 dark:text-teal-300 font-bold">
-                    Ahorras {formatEur(result.earlyRepaymentExample.reduceQuotaInterestSaved)} en intereses
-                  </p>
-                </div>
-                <div className="rounded-xl bg-teal-50/80 dark:bg-teal-950/40 border border-teal-200 dark:border-teal-800 p-3.5 space-y-1">
-                  <p className="font-extrabold text-teal-900 dark:text-teal-200">Opción B · Reducir plazo (más ahorro)</p>
-                  <p className="text-teal-800 dark:text-teal-300">
-                    Te quitas <strong className="font-mono">{result.earlyRepaymentExample.reduceTermMonthsSaved} meses</strong> de hipoteca
-                  </p>
-                  <p className="text-emerald-700 dark:text-emerald-300 font-extrabold">
-                    Ahorras {formatEur(result.earlyRepaymentExample.reduceTermInterestSaved)} en intereses
-                  </p>
-                </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                <SmartSlider
+                  label="Importe extra a amortizar"
+                  value={earlyExtraAmount}
+                  onChange={setEarlyExtraAmount}
+                  min={2000}
+                  max={Math.min(100000, Math.max(10000, Math.round(result.loanAmount * 0.5)))}
+                  step={1000}
+                  unit="€"
+                  presets={[
+                    { label: '5k €', value: 5000 },
+                    { label: '10k €', value: 10000 },
+                    { label: '20k €', value: 20000 },
+                  ]}
+                />
+                <SmartSlider
+                  label="Año en que amortizas"
+                  value={Math.min(earlyAtYear, Math.max(1, input.years - 1))}
+                  onChange={setEarlyAtYear}
+                  min={1}
+                  max={Math.max(2, input.years - 1)}
+                  step={1}
+                  unit="año"
+                  hint={`Saldo al inicio del año ${earlyRepayment.atYear}: ${formatEur(earlyRepayment.remainingBalanceAtYear)}`}
+                  presets={[
+                    { label: 'Año 2', value: 2 },
+                    { label: 'Año 5', value: Math.min(5, Math.max(1, input.years - 1)) },
+                    { label: 'Año 10', value: Math.min(10, Math.max(1, input.years - 1)) },
+                  ]}
+                />
               </div>
+
+              {earlyRepayment.extraAmount > 0 && (
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs">
+                  <div className="rounded-xl bg-slate-50 dark:bg-slate-800/70 p-3.5 space-y-1">
+                    <p className="font-extrabold text-slate-800 dark:text-slate-100">
+                      Opción A · Reducir cuota
+                    </p>
+                    <p className="text-slate-600 dark:text-slate-400">
+                      Tu cuota baja a{' '}
+                      <strong className="font-mono text-slate-900 dark:text-white">
+                        {formatEur(earlyRepayment.reduceQuotaNewPayment)}/mes
+                      </strong>{' '}
+                      (−{formatEur(earlyRepayment.reduceQuotaMonthlySavings)}/mes)
+                    </p>
+                    <p className="text-teal-700 dark:text-teal-300 font-bold">
+                      Ahorras {formatEur(earlyRepayment.reduceQuotaInterestSaved)} en intereses
+                    </p>
+                  </div>
+                  <div className="rounded-xl bg-teal-50/80 dark:bg-teal-950/40 border border-teal-200 dark:border-teal-800 p-3.5 space-y-1">
+                    <p className="font-extrabold text-teal-900 dark:text-teal-200">
+                      Opción B · Reducir plazo (más ahorro)
+                    </p>
+                    <p className="text-teal-800 dark:text-teal-300">
+                      Te quitas{' '}
+                      <strong className="font-mono">
+                        {earlyRepayment.reduceTermMonthsSaved} meses
+                      </strong>{' '}
+                      ({(earlyRepayment.reduceTermMonthsSaved / 12).toFixed(1)} años)
+                    </p>
+                    <p className="text-emerald-700 dark:text-emerald-300 font-extrabold">
+                      Ahorras {formatEur(earlyRepayment.reduceTermInterestSaved)} en intereses
+                    </p>
+                  </div>
+                </div>
+              )}
             </div>
           )}
         </div>

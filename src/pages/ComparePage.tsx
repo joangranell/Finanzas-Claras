@@ -9,10 +9,11 @@ import {
   XAxis,
   YAxis,
 } from 'recharts';
-import { ArrowRight, Award, Printer, Scale, Trash2 } from 'lucide-react';
+import { ArrowRight, Award, Printer, Scale, Sparkles, Trash2 } from 'lucide-react';
 import { ComparisonCategory, RouteId, SavedScenario, useApp } from '../store/AppContext';
 import { ConceptBadge } from '../components/ui/ConceptBadge';
-import { formatEur } from '../utils/format';
+import { calculateMortgage, MortgageInput } from '../engines/mortgage';
+import { formatEur, formatPct } from '../utils/format';
 
 const CATEGORY_META: Record<
   ComparisonCategory,
@@ -59,7 +60,115 @@ function findBestIndices(items: SavedScenario[], metricKey: string, better: 'low
 }
 
 export const ComparePage: React.FC = () => {
-  const { scenarios, removeScenario, clearScenariosByCategory, navigate } = useApp();
+  const { scenarios, addScenario, removeScenario, clearScenariosByCategory, navigate, showToast } = useApp();
+
+  const loadBankExample = () => {
+    const base: Omit<MortgageInput, 'type' | 'fixedTinPct' | 'years' | 'annualLinkedCosts'> = {
+      propertyPrice: 240000,
+      savings: 75000,
+      euriborPct: 2.5,
+      spreadPct: 0.65,
+      mixedFixedYears: 5,
+      propertyType: 'second_hand',
+      regionId: 'madrid',
+      openingFeePct: 0,
+      monthlyNetIncome: 3200,
+    };
+
+    const offers: { name: string; input: MortgageInput }[] = [
+      {
+        name: 'Banco A · Fija 2,75% (25a)',
+        input: { ...base, type: 'fixed', fixedTinPct: 2.75, years: 25, annualLinkedCosts: 300 },
+      },
+      {
+        name: 'Banco B · Mixta 2,10% (5a) + E+0,65%',
+        input: { ...base, type: 'mixed', fixedTinPct: 2.1, years: 25, annualLinkedCosts: 650 },
+      },
+      {
+        name: 'Banco C · Fija 2,95% (30a)',
+        input: { ...base, type: 'fixed', fixedTinPct: 2.95, years: 30, annualLinkedCosts: 450 },
+      },
+    ];
+
+    offers.forEach(({ name, input }) => {
+      const res = calculateMortgage(input);
+      const stress2 = res.stressScenarios.find((s) => s.euriborDelta === 2);
+      const typeLabel =
+        input.type === 'fixed' ? 'Fija' : `Mixta (${res.effectiveMixedFixedYears}a fija)`;
+
+      addScenario({
+        category: 'hipoteca',
+        name,
+        subtitle: `${formatEur(res.loanAmount)} a ${input.years} años · ${typeLabel}`,
+        metrics: [
+          {
+            key: 'monthly',
+            label: 'Cuota mensual inicial',
+            value: res.initialMonthlyPayment,
+            formatted: `${formatEur(res.initialMonthlyPayment)}/mes`,
+            better: 'lower',
+          },
+          {
+            key: 'tin',
+            label: 'TIN inicial',
+            value: res.initialTinPct,
+            formatted: formatPct(res.initialTinPct),
+            better: 'lower',
+            glossaryId: 'tin',
+          },
+          {
+            key: 'tae',
+            label: 'TAE estimada (para comparar)',
+            value: res.estimatedTaePct,
+            formatted: formatPct(res.estimatedTaePct),
+            better: 'lower',
+            glossaryId: 'tae',
+          },
+          {
+            key: 'stress',
+            label: 'Cuota si Euríbor +2%',
+            value:
+              input.type === 'fixed'
+                ? res.initialMonthlyPayment
+                : (stress2?.newMonthlyPayment ?? res.initialMonthlyPayment),
+            formatted:
+              input.type === 'fixed'
+                ? `${formatEur(res.initialMonthlyPayment)} (sin cambio)`
+                : `${formatEur(stress2?.newMonthlyPayment ?? res.initialMonthlyPayment)}/mes`,
+            better: 'lower',
+            glossaryId: 'euribor',
+          },
+          {
+            key: 'interest',
+            label: 'Intereses totales',
+            value: res.totalInterest,
+            formatted: formatEur(res.totalInterest),
+            better: 'lower',
+          },
+          {
+            key: 'totalCost',
+            label: 'Total pagado al banco (incl. gastos/seguros)',
+            value: res.totalPaidToBank,
+            formatted: formatEur(res.totalPaidToBank),
+            better: 'lower',
+          },
+        ],
+        chartValues: {
+          primaryLabel: 'Capital prestado',
+          primaryValue: res.loanAmount,
+          secondaryLabel: 'Intereses + comisiones + seguros',
+          secondaryValue: res.totalInterest + res.openingFeeAmount + res.totalLinkedCosts,
+        },
+        highlightNote:
+          input.type === 'fixed'
+            ? `Cuota estable de ${formatEur(res.initialMonthlyPayment)}/mes durante ${input.years} años.`
+            : `Cuota inicial baja, pero expuesta al Euríbor a partir del año ${res.effectiveMixedFixedYears + 1} y con seguros más caros.`,
+      });
+    });
+
+    setActiveCategory('hipoteca');
+    showToast('Ejemplo de 3 bancos cargado para comparar');
+  };
 
   const availableCategories = useMemo(() => {
     const set = new Set<ComparisonCategory>();
@@ -162,6 +271,14 @@ export const ComparePage: React.FC = () => {
           para enfrentarlas lado a lado aquí.
         </p>
         <div className="flex justify-center gap-3 pt-2 flex-wrap">
+          <button
+            type="button"
+            onClick={loadBankExample}
+            className="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-sm font-extrabold shadow-sm"
+          >
+            <Sparkles className="w-4 h-4" />
+            Ver ejemplo: Banco A vs Banco B vs Banco C
+          </button>
           <button
             type="button"
             onClick={() => navigate('hipoteca')}
