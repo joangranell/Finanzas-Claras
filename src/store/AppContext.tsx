@@ -1,4 +1,5 @@
 import React, { createContext, useContext, useEffect, useState } from 'react';
+import { trackEvent, trackPageView } from '../utils/analytics';
 
 export type RouteId =
   | 'home'
@@ -133,6 +134,10 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     }
   }, [scenarios]);
 
+  useEffect(() => {
+    trackPageView(route);
+  }, [route]);
+
   const showToast = (msg: string) => {
     setToastMessage(msg);
   };
@@ -166,6 +171,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       };
       return [...others, ...trimmed, newItem];
     });
+    trackEvent('add_to_compare', { simulator_category: scenario.category });
     showToast(`"${scenario.name}" añadido al comparador`);
   };
 

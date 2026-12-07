@@ -10,6 +10,34 @@
       href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;500;600;700&display=swap"
       rel="stylesheet"
     />
+
+    <!-- Google Analytics 4 + Consent Mode v2 (RGPD España) -->
+    <script>
+      window.dataLayer = window.dataLayer || [];
+      function gtag() {
+        dataLayer.push(arguments);
+      }
+      var savedConsent = null;
+      try {
+        savedConsent = localStorage.getItem('finanzas_claras_cookie_consent_v1');
+      } catch (e) {}
+
+      gtag('consent', 'default', {
+        ad_storage: 'denied',
+        ad_user_data: 'denied',
+        ad_personalization: 'denied',
+        analytics_storage: savedConsent === 'granted' ? 'granted' : 'denied',
+      });
+    </script>
+    <script async src="https://www.googletagmanager.com/gtag/js?id=G-DH687518FM"></script>
+    <script>
+      gtag('js', new Date());
+      // send_page_view: false porque el enrutador SPA envía cada simulador con su título y ruta virtual
+      gtag('config', 'G-DH687518FM', {
+        send_page_view: false,
+        anonymize_ip: true,
+      });
+    </script>
   </head>
   <body class="bg-slate-50 text-slate-900 dark:bg-slate-950 dark:text-slate-100 antialiased selection:bg-teal-200 selection:text-teal-950 dark:selection:bg-teal-800 dark:selection:text-teal-50">
     <div id="root"></div>
