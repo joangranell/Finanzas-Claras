@@ -13,6 +13,9 @@ Una aplicación web moderna, visual y 100% privada que acerca el mundo financier
 ![Tailwind CSS](https://img.shields.io/badge/Tailwind_CSS-4-06B6D4?style=flat-square&logo=tailwindcss&logoColor=white)
 ![Vitest](https://img.shields.io/badge/Tests-Vitest_Passing-10B981?style=flat-square&logo=vitest&logoColor=white)
 ![Privacidad](https://img.shields.io/badge/Privacidad-100%25_Local-0F766E?style=flat-square)
+[![Demo Online](https://img.shields.io/badge/Demo_Online-GitHub_Pages-4F46E5?style=flat-square&logo=github&logoColor=white)](https://joangranell.github.io/Finanzas-Claras/)
+
+**[Abrir aplicación online en GitHub Pages →](https://joangranell.github.io/Finanzas-Claras/)**
 
 </div>
 
