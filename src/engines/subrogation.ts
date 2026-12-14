@@ -5,8 +5,8 @@ export interface SubrogationInput {
   remainingYears: number;
   currentTinPct: number;
   newTinPct: number;
-  earlyCancellationFeePct: number; // Comisión por subrogación / cancelación
-  appraisalAndAdminCostsEur: number; // Tasación (~400€) + posibles gastos gestoría/registro
+  earlyCancellationFeePct: number; // Comisión por subrogación / amortización anticipada
+  appraisalAndAdminCostsEur: number; // Tasación (~400 €) y posibles gastos adicionales
   currentAnnualLinkedEur: number; // Coste anual seguros actuales
   newAnnualLinkedEur: number; // Coste anual seguros en el banco nuevo
 }
@@ -14,18 +14,18 @@ export interface SubrogationInput {
 export interface SubrogationResult {
   currentMonthlyPayment: number;
   newMonthlyPayment: number;
-  monthlyQuotaDiff: number; // Positivo si baja la cuota
-  effectiveMonthlySavings: number; // Incluyendo diferencia en seguros vinculados
+  monthlyQuotaDiff: number;
+  effectiveMonthlySavings: number;
   switchingCostsTotal: number;
   grossInterestSaved: number;
-  netTotalSavings: number; // Ahorro total real tras descontar gastos de cambio y diferencia seguros
-  breakEvenMonths: number | null; // En cuántos meses amortizas el coste del cambio
+  netTotalSavings: number;
+  breakEvenMonths: number | null;
   worthSwitching: boolean;
 }
 
 export function calculateSubrogation(input: SubrogationInput): SubrogationResult {
   const principal = Math.max(0, input.remainingPrincipal);
-  const months = Math.max(12, Math.round(input.remainingYears) * 12);
+  const months = Math.min(480, Math.max(12, Math.round(input.remainingYears) * 12));
   const years = months / 12;
 
   const currentMonthlyPayment = calculateMonthlyPayment(principal, input.currentTinPct, months);
@@ -38,7 +38,9 @@ export function calculateSubrogation(input: SubrogationInput): SubrogationResult
   const cancellationFeeEur = principal * (Math.max(0, input.earlyCancellationFeePct) / 100);
   const switchingCostsTotal = cancellationFeeEur + Math.max(0, input.appraisalAndAdminCostsEur);
 
-  const linkedAnnualDiff = input.currentAnnualLinkedEur - input.newAnnualLinkedEur; // >0 si el nuevo es más barato
+  const currentLinked = Math.max(0, input.currentAnnualLinkedEur);
+  const newLinked = Math.max(0, input.newAnnualLinkedEur);
+  const linkedAnnualDiff = currentLinked - newLinked;
   const linkedTotalDiff = linkedAnnualDiff * years;
 
   const monthlyQuotaDiff = currentMonthlyPayment - newMonthlyPayment;
@@ -62,6 +64,6 @@ export function calculateSubrogation(input: SubrogationInput): SubrogationResult
     grossInterestSaved,
     netTotalSavings,
     breakEvenMonths,
-    worthSwitching: netTotalSavings > 0 && breakEvenMonths !== null && breakEvenMonths < months,
+    worthSwitching: netTotalSavings > 0 && breakEvenMonths !== null && breakEvenMonths <= months,
   };
 }

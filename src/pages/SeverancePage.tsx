@@ -24,12 +24,14 @@ import {
 } from '../engines/severance';
 import { useApp } from '../store/AppContext';
 import {
-  buildShareUrl,
   formatEur,
+  getParamDate,
   getParamNumber,
   getParamString,
   readShareParams,
+  shareSimulation,
 } from '../utils/format';
+import { useChartTheme } from '../hooks/useChartTheme';
 import { SimulatorHeader } from '../components/ui/SimulatorHeader';
 import { SmartSlider } from '../components/ui/SmartSlider';
 import { ConceptBadge } from '../components/ui/ConceptBadge';
@@ -58,28 +60,27 @@ const REASONS: { id: TerminationReason; label: string; sub: string }[] = [
 
 export const SeverancePage: React.FC = () => {
   const { addScenario, showToast } = useApp();
+  const chartTheme = useChartTheme();
 
-  const initial = useMemo<SeveranceInput>(() => {
+  const [input, setInput] = useState<SeveranceInput>(() => {
     const sp = readShareParams('finiquito');
     if (!sp) return DEFAULTS;
     const r = getParamString(sp, 'r', DEFAULTS.reason) as TerminationReason;
     const np = getParamNumber(sp, 'np', DEFAULTS.numPays);
     const acc = getParamString(sp, 'acc', DEFAULTS.extraPayAccrual) as ExtraPayAccrual;
     return {
-      grossAnnualSalary: getParamNumber(sp, 'sal', DEFAULTS.grossAnnualSalary),
+      grossAnnualSalary: getParamNumber(sp, 'sal', DEFAULTS.grossAnnualSalary, 0, 1000000),
       numPays: np === 12 ? 12 : 14,
       extraPayAccrual: acc === 'annual' ? 'annual' : 'semestral',
-      startDate: getParamString(sp, 'sd', DEFAULTS.startDate),
-      endDate: getParamString(sp, 'ed', DEFAULTS.endDate),
+      startDate: getParamDate(sp, 'sd', DEFAULTS.startDate),
+      endDate: getParamDate(sp, 'ed', DEFAULTS.endDate),
       reason: ['voluntary', 'temp_end', 'objective', 'unfair'].includes(r) ? r : 'voluntary',
-      annualVacationDays: getParamNumber(sp, 'av', DEFAULTS.annualVacationDays),
-      vacationDaysTaken: getParamNumber(sp, 'vt', DEFAULTS.vacationDaysTaken),
-      unfulfilledNoticeDays: getParamNumber(sp, 'un', DEFAULTS.unfulfilledNoticeDays),
-      irpfPct: getParamNumber(sp, 'irpf', DEFAULTS.irpfPct),
+      annualVacationDays: getParamNumber(sp, 'av', DEFAULTS.annualVacationDays, 0, 60),
+      vacationDaysTaken: getParamNumber(sp, 'vt', DEFAULTS.vacationDaysTaken, 0, 60),
+      unfulfilledNoticeDays: getParamNumber(sp, 'un', DEFAULTS.unfulfilledNoticeDays, 0, 60),
+      irpfPct: getParamNumber(sp, 'irpf', DEFAULTS.irpfPct, 0, 47),
     };
-  }, []);
-
-  const [input, setInput] = useState<SeveranceInput>(initial);
+  });
   const [compareModalOpen, setCompareModalOpen] = useState(false);
   const [snapshotBeforeWhatIf, setSnapshotBeforeWhatIf] = useState<SeveranceInput | null>(null);
 
@@ -94,27 +95,23 @@ export const SeverancePage: React.FC = () => {
     setInput((prev) => fn(prev));
   };
 
-  const handleShare = async () => {
-    const url = buildShareUrl('finiquito', {
-      sal: input.grossAnnualSalary,
-      np: input.numPays,
-      acc: input.extraPayAccrual,
-      sd: input.startDate,
-      ed: input.endDate,
-      r: input.reason,
-      av: input.annualVacationDays,
-      vt: input.vacationDaysTaken,
-      un: input.unfulfilledNoticeDays,
-      irpf: input.irpfPct,
-    });
-    try {
-      await navigator.clipboard.writeText(url);
-      showToast('Enlace del finiquito copiado al portapapeles');
-    } catch {
-      window.history.replaceState({}, '', url);
-      showToast('URL actualizada para compartir');
-    }
-  };
+  const handleShare = () =>
+    shareSimulation(
+      'finiquito',
+      {
+        sal: input.grossAnnualSalary,
+        np: input.numPays,
+        acc: input.extraPayAccrual,
+        sd: input.startDate,
+        ed: input.endDate,
+        r: input.reason,
+        av: input.annualVacationDays,
+        vt: input.vacationDaysTaken,
+        un: input.unfulfilledNoticeDays,
+        irpf: input.irpfPct,
+      },
+      showToast
+    );
 
   const reasonLabel = REASONS.find((r) => r.id === input.reason)?.label ?? 'Baja';
   const defaultCompareName = `${reasonLabel} · ${formatEur(input.grossAnnualSalary)}/año`;
@@ -239,17 +236,18 @@ export const SeverancePage: React.FC = () => {
                   <button
                     key={r.id}
                     type="button"
+                    aria-pressed={input.reason === r.id}
                     onClick={() => update('reason', r.id)}
                     className={`p-3 rounded-xl border text-left transition-all ${
                       input.reason === r.id
-                        ? 'bg-teal-600 text-white border-teal-600 shadow-sm'
-                        : 'bg-slate-50 dark:bg-slate-950 border-slate-200 dark:border-slate-800 hover:border-teal-500'
+                        ? 'bg-teal-700 text-white border-teal-700 shadow-sm'
+                        : 'bg-slate-50 dark:bg-slate-950 border-slate-200 dark:border-slate-800 hover:border-teal-600'
                     }`}
                   >
                     <span className="block text-xs sm:text-sm font-extrabold">{r.label}</span>
                     <span
                       className={`block text-[11px] ${
-                        input.reason === r.id ? 'text-teal-100' : 'text-slate-500 dark:text-slate-400'
+                        input.reason === r.id ? 'text-teal-50' : 'text-slate-600 dark:text-slate-400'
                       }`}
                     >
                       {r.sub}
@@ -278,10 +276,14 @@ export const SeverancePage: React.FC = () => {
 
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
               <div>
-                <label className="block text-xs font-bold text-slate-600 dark:text-slate-300 mb-1.5">
+                <label
+                  htmlFor="sev-start-date"
+                  className="block text-xs font-bold text-slate-600 dark:text-slate-300 mb-1.5"
+                >
                   Fecha inicio contrato
                 </label>
                 <input
+                  id="sev-start-date"
                   type="date"
                   value={input.startDate}
                   onChange={(e) => update('startDate', e.target.value)}
@@ -289,10 +291,14 @@ export const SeverancePage: React.FC = () => {
                 />
               </div>
               <div>
-                <label className="block text-xs font-bold text-slate-600 dark:text-slate-300 mb-1.5">
+                <label
+                  htmlFor="sev-end-date"
+                  className="block text-xs font-bold text-slate-600 dark:text-slate-300 mb-1.5"
+                >
                   Fecha último día trabajado
                 </label>
                 <input
+                  id="sev-end-date"
                   type="date"
                   value={input.endDate}
                   onChange={(e) => update('endDate', e.target.value)}
@@ -302,7 +308,10 @@ export const SeverancePage: React.FC = () => {
             </div>
 
             {result.datesInverted && (
-              <div className="rounded-xl bg-rose-50 dark:bg-rose-950/40 border border-rose-200 dark:border-rose-800 p-3 text-xs font-semibold text-rose-800 dark:text-rose-200">
+              <div
+                role="alert"
+                className="rounded-xl bg-rose-50 dark:bg-rose-950/40 border border-rose-200 dark:border-rose-800 p-3 text-xs font-semibold text-rose-800 dark:text-rose-200"
+              >
                 La fecha de baja es anterior a la fecha de inicio del contrato. Ajusta las fechas para obtener un cálculo real.
               </div>
             )}
@@ -432,29 +441,34 @@ export const SeverancePage: React.FC = () => {
             {/* Two clear blocks: Finiquito vs Indemnización */}
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
               <div className="rounded-2xl bg-white dark:bg-slate-950/70 border border-slate-200 dark:border-slate-800 p-4 space-y-1">
-                <p className="text-xs font-extrabold text-teal-700 dark:text-teal-400 uppercase">
+                <p className="text-xs font-extrabold text-teal-800 dark:text-teal-400 uppercase">
                   1. Finiquito (siempre tuyo)
                 </p>
                 <p className="text-2xl font-extrabold font-mono text-slate-900 dark:text-white">
                   {formatEur(result.finiquitoNetEstimated)}
-                  <span className="text-xs font-sans font-semibold text-slate-500 ml-1">neto est.</span>
+                  <span className="text-xs font-sans font-semibold text-slate-600 dark:text-slate-400 ml-1">neto est.</span>
                 </p>
-                <p className="text-[11px] text-slate-500">
+                <p className="text-[11px] text-slate-600 dark:text-slate-400">
                   Bruto {formatEur(result.finiquitoGross)} − SS ({formatEur(result.socialSecurityDeduction)}) − IRPF ({formatEur(result.irpfDeduction)})
                 </p>
               </div>
 
               <div className="rounded-2xl bg-amber-50/70 dark:bg-amber-950/40 border border-amber-200 dark:border-amber-800 p-4 space-y-1">
-                <p className="text-xs font-extrabold text-amber-800 dark:text-amber-300 uppercase">
+                <p className="text-xs font-extrabold text-amber-900 dark:text-amber-300 uppercase">
                   2. Indemnización legal
                 </p>
-                <p className="text-2xl font-extrabold font-mono text-amber-900 dark:text-amber-200">
-                  {formatEur(result.indemnizacionAmount)}
+                <p className="text-2xl font-extrabold font-mono text-amber-950 dark:text-amber-200">
+                  {formatEur(result.indemnizacionNet)}
+                  {result.indemnizacionIrpfDeduction > 0 && (
+                    <span className="text-xs font-sans font-semibold text-amber-800 dark:text-amber-300 ml-1">neto est.</span>
+                  )}
                 </p>
-                <p className="text-[11px] text-amber-800 dark:text-amber-300">
-                  {result.indemnizacionAmount > 0
-                    ? `${result.indemnizacionDays.toFixed(1)} días · Exenta de IRPF (hasta 180.000 €)`
-                    : 'No corresponde en baja voluntaria'}
+                <p className="text-[11px] text-amber-900 dark:text-amber-300">
+                  {result.indemnizacionAmount <= 0
+                    ? 'No corresponde en baja voluntaria'
+                    : result.indemnizacionExempt
+                      ? `${result.indemnizacionDays.toFixed(1)} días · Exenta de IRPF (hasta 180.000 €)${result.indemnizacionCapped ? ' · Tope legal aplicado' : ''}`
+                      : `${result.indemnizacionDays.toFixed(1)} días · Bruto ${formatEur(result.indemnizacionAmount)} − IRPF ${formatEur(result.indemnizacionIrpfDeduction)} (fin temporal tributa IRPF)`}
                 </p>
               </div>
             </div>
@@ -521,12 +535,22 @@ export const SeverancePage: React.FC = () => {
               </h3>
               <div className="h-52 w-full">
                 <ResponsiveContainer width="100%" height="100%">
-                  <BarChart data={barData} margin={{ top: 5, right: 15, left: 0, bottom: 5 }}>
-                    <CartesianGrid strokeDasharray="3 3" stroke="#cbd5e1" opacity={0.35} />
-                    <XAxis dataKey="name" tick={{ fontSize: 12 }} />
-                    <YAxis tickFormatter={(v) => `${v} €`} tick={{ fontSize: 11 }} />
-                    <Tooltip formatter={(val: number) => formatEur(val)} />
-                    <Bar dataKey="valor" radius={[8, 8, 0, 0]}>
+                  <BarChart data={barData} margin={{ top: 5, right: 12, left: 4, bottom: 5 }}>
+                    <CartesianGrid strokeDasharray="3 3" stroke={chartTheme.gridStroke} opacity={0.45} />
+                    <XAxis dataKey="name" tick={chartTheme.axisTick} />
+                    <YAxis
+                      width={60}
+                      tickFormatter={(v) => (v >= 1000 ? `${(v / 1000).toFixed(0)}k €` : `${v} €`)}
+                      tick={chartTheme.axisTick}
+                    />
+                    <Tooltip
+                      cursor={chartTheme.barCursor}
+                      contentStyle={chartTheme.tooltipContentStyle}
+                      labelStyle={chartTheme.tooltipLabelStyle}
+                      itemStyle={chartTheme.tooltipItemStyle}
+                      formatter={(val: number) => formatEur(val)}
+                    />
+                    <Bar dataKey="valor" radius={[8, 8, 0, 0]} maxBarSize={52}>
                       {barData.map((entry) => (
                         <Cell key={entry.name} fill={entry.color} />
                       ))}

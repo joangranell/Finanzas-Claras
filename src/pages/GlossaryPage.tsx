@@ -29,12 +29,17 @@ export const GlossaryPage: React.FC = () => {
     if (!glossaryFocusId) return;
     setCategory('all');
     setQuery('');
-    const el = document.getElementById(`term-${glossaryFocusId}`);
-    if (el) {
-      setTimeout(() => {
-        el.scrollIntoView({ behavior: 'smooth', block: 'center' });
-      }, 120);
-    }
+    let timerId: number | undefined;
+    const rafId = requestAnimationFrame(() => {
+      timerId = window.setTimeout(() => {
+        const el = document.getElementById(`term-${glossaryFocusId}`);
+        el?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+      }, 80);
+    });
+    return () => {
+      cancelAnimationFrame(rafId);
+      if (timerId !== undefined) clearTimeout(timerId);
+    };
   }, [glossaryFocusId]);
 
   const filteredTerms = useMemo(() => {
@@ -85,13 +90,12 @@ export const GlossaryPage: React.FC = () => {
           {FINANCIAL_MYTHS.map((myth) => {
             const open = Boolean(revealedMyths[myth.id]);
             return (
-              <div
+              <button
                 key={myth.id}
+                type="button"
+                aria-expanded={open}
                 onClick={() => toggleMyth(myth.id)}
-                role="button"
-                tabIndex={0}
-                onKeyDown={(e) => (e.key === 'Enter' || e.key === ' ') && toggleMyth(myth.id)}
-                className={`cursor-pointer rounded-2xl border p-5 transition-all flex flex-col justify-between gap-3 ${
+                className={`text-left cursor-pointer rounded-2xl border p-5 transition-all flex flex-col justify-between gap-3 ${
                   open
                     ? myth.isTrue
                       ? 'bg-emerald-50/70 dark:bg-emerald-950/30 border-emerald-300 dark:border-emerald-800'
@@ -104,7 +108,7 @@ export const GlossaryPage: React.FC = () => {
                 </p>
 
                 {!open ? (
-                  <span className="text-xs font-extrabold text-indigo-600 dark:text-indigo-400">
+                  <span className="text-xs font-extrabold text-indigo-700 dark:text-indigo-400">
                     Pulsa para descubrir la respuesta →
                   </span>
                 ) : (
@@ -112,14 +116,14 @@ export const GlossaryPage: React.FC = () => {
                     <div
                       className={`inline-flex items-center gap-1.5 text-xs font-extrabold ${
                         myth.isTrue
-                          ? 'text-emerald-700 dark:text-emerald-300'
-                          : 'text-rose-700 dark:text-rose-300'
+                          ? 'text-emerald-800 dark:text-emerald-300'
+                          : 'text-rose-800 dark:text-rose-300'
                       }`}
                     >
                       {myth.isTrue ? (
-                        <CheckCircle2 className="w-4 h-4" />
+                        <CheckCircle2 className="w-4 h-4" aria-hidden="true" />
                       ) : (
-                        <XCircle className="w-4 h-4" />
+                        <XCircle className="w-4 h-4" aria-hidden="true" />
                       )}
                       {myth.verdictTitle}
                     </div>
@@ -128,7 +132,7 @@ export const GlossaryPage: React.FC = () => {
                     </p>
                   </div>
                 )}
-              </div>
+              </button>
             );
           })}
         </div>
@@ -138,9 +142,10 @@ export const GlossaryPage: React.FC = () => {
       <section className="space-y-5">
         <div className="flex flex-col sm:flex-row gap-3 items-stretch sm:items-center justify-between">
           <div className="relative flex-1 max-w-md">
-            <Search className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
+            <Search className="w-4 h-4 text-slate-500 dark:text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2" aria-hidden="true" />
             <input
-              type="text"
+              type="search"
+              aria-label="Buscar concepto financiero en el glosario"
               value={query}
               onChange={(e) => {
                 setQuery(e.target.value);
@@ -151,16 +156,17 @@ export const GlossaryPage: React.FC = () => {
             />
           </div>
 
-          <div className="flex flex-wrap gap-1.5">
+          <div className="flex flex-wrap gap-1.5" role="group" aria-label="Filtrar términos por categoría">
             {CATEGORIES.map((c) => (
               <button
                 key={c.id}
                 type="button"
+                aria-pressed={category === c.id}
                 onClick={() => setCategory(c.id)}
                 className={`px-3 py-1.5 rounded-xl text-xs font-bold transition-colors border ${
                   category === c.id
-                    ? 'bg-teal-600 text-white border-teal-600'
-                    : 'bg-white dark:bg-slate-900 text-slate-600 dark:text-slate-300 border-slate-200 dark:border-slate-700 hover:border-teal-500'
+                    ? 'bg-teal-700 text-white border-teal-700'
+                    : 'bg-white dark:bg-slate-900 text-slate-700 dark:text-slate-300 border-slate-200 dark:border-slate-700 hover:border-teal-600'
                 }`}
               >
                 {c.label}
@@ -217,7 +223,7 @@ export const GlossaryPage: React.FC = () => {
         </div>
 
         {filteredTerms.length === 0 && (
-          <div className="rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 p-10 text-center text-sm text-slate-500">
+          <div className="rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 p-10 text-center text-sm text-slate-600 dark:text-slate-400">
             No hemos encontrado términos que coincidan con "{query}". Prueba con "TAE", "Euríbor" o "IRPF".
           </div>
         )}

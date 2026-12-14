@@ -23,6 +23,30 @@ interface SmartSliderProps {
   hint?: string;
 }
 
+/**
+ * Parsea números en formato español:
+ * - Si step >= 1 (enteros / euros), elimina separadores de miles con punto ("240.000" -> 240000).
+ * - Si hay coma decimal ("2,75" o "1.500,50"), la convierte en punto decimal.
+ */
+function parseSpanishNumber(raw: string, isIntegerField: boolean): number {
+  const cleaned = raw.trim().replace(/\s+/g, '');
+  if (cleaned === '') return Number.NaN;
+
+  if (cleaned.includes(',')) {
+    return Number(cleaned.replace(/\./g, '').replace(',', '.'));
+  }
+
+  // Si tiene varios puntos ("1.200.000") o es campo entero con punto de miles ("240.000")
+  if (
+    (cleaned.match(/\./g)?.length ?? 0) > 1 ||
+    (isIntegerField && /^\d{1,3}\.\d{3}$/.test(cleaned))
+  ) {
+    return Number(cleaned.replace(/\./g, ''));
+  }
+
+  return Number(cleaned);
+}
+
 export const SmartSlider: React.FC<SmartSliderProps> = ({
   label,
   value,
@@ -55,40 +79,38 @@ export const SmartSlider: React.FC<SmartSliderProps> = ({
   const clamped = Math.min(max, Math.max(min, value));
   const pct = max > min ? ((clamped - min) / (max - min)) * 100 : 0;
 
-  // Límite razonable para entrada manual por teclado
+  const isIntegerField = step >= 1;
   const hardMax = unit === '%' ? Math.max(max, 100) : max * 4;
 
   const handleNumberChange = (e: React.ChangeEvent<HTMLInputElement>) => {
     const raw = e.target.value;
     setDraft(raw);
     if (raw.trim() === '') return;
-    const normalized = raw.replace(',', '.');
-    const parsed = Number(normalized);
+    const parsed = parseSpanishNumber(raw, isIntegerField);
     if (Number.isFinite(parsed)) {
       onChange(Math.min(hardMax, Math.max(0, parsed)));
     }
   };
 
-  const handleBlur = () => {
+  const commitDraft = () => {
     setIsEditing(false);
-    const normalized = draft.replace(',', '.').trim();
-    const parsed = Number(normalized);
-    if (normalized === '' || !Number.isFinite(parsed)) {
+    const parsed = parseSpanishNumber(draft, isIntegerField);
+    if (!Number.isFinite(parsed)) {
       setDraft(String(value));
       return;
     }
-    const finalVal = Math.min(hardMax, Math.max(0, parsed));
+    const finalVal = Math.min(hardMax, Math.max(min, parsed));
     onChange(finalVal);
     setDraft(String(finalVal));
   };
 
   return (
     <div className="space-y-2">
-      <div className="flex items-center justify-between gap-2">
-        <div className="flex items-center gap-1.5 min-w-0">
+      <div className="flex items-start justify-between gap-2 flex-wrap sm:flex-nowrap">
+        <div className="flex items-start gap-1.5 min-w-0 flex-1 pt-0.5">
           <label
             htmlFor={inputId}
-            className="text-sm font-semibold text-slate-800 dark:text-slate-100 truncate"
+            className="text-sm font-semibold text-slate-800 dark:text-slate-100 leading-snug"
           >
             {label}
           </label>
@@ -99,18 +121,18 @@ export const SmartSlider: React.FC<SmartSliderProps> = ({
               aria-label={`Explicación sobre ${label}`}
               aria-expanded={openHelp}
               title="¿Qué es este concepto?"
-              className={`no-print inline-flex items-center justify-center w-5 h-5 rounded-full transition-colors shrink-0 ${
+              className={`no-print inline-flex items-center justify-center w-6 h-6 rounded-full transition-colors shrink-0 -mt-0.5 ${
                 openHelp
-                  ? 'bg-teal-600 text-white'
-                  : 'bg-slate-100 text-teal-700 hover:bg-teal-100 dark:bg-slate-800 dark:text-teal-400 dark:hover:bg-slate-700'
+                  ? 'bg-teal-700 text-white'
+                  : 'bg-slate-100 text-teal-800 hover:bg-teal-100 dark:bg-slate-800 dark:text-teal-300 dark:hover:bg-slate-700'
               }`}
             >
-              <HelpCircle className="w-3.5 h-3.5" />
+              <HelpCircle className="w-3.5 h-3.5" aria-hidden="true" />
             </button>
           )}
         </div>
 
-        <div className="flex items-center gap-1 bg-teal-50/80 dark:bg-teal-950/50 border border-teal-200/80 dark:border-teal-800 rounded-lg px-2.5 py-1 focus-within:ring-2 focus-within:ring-teal-500">
+        <div className="flex items-center gap-1 bg-teal-50/80 dark:bg-teal-950/50 border border-teal-200/80 dark:border-teal-800 rounded-lg px-2.5 py-1 focus-within:ring-2 focus-within:ring-teal-500 shrink-0">
           <input
             id={inputId}
             type="text"
@@ -122,11 +144,17 @@ export const SmartSlider: React.FC<SmartSliderProps> = ({
               e.target.select();
             }}
             onChange={handleNumberChange}
-            onBlur={handleBlur}
-            className="w-24 text-right font-mono font-bold text-sm text-teal-800 dark:text-teal-300 bg-transparent outline-none tabular-nums"
+            onBlur={commitDraft}
+            onKeyDown={(e) => {
+              if (e.key === 'Enter') {
+                commitDraft();
+                (e.target as HTMLInputElement).blur();
+              }
+            }}
+            className="w-24 text-right font-mono font-bold text-sm text-teal-900 dark:text-teal-300 bg-transparent outline-none tabular-nums"
           />
           {unit && (
-            <span className="text-xs font-bold text-teal-700/80 dark:text-teal-400 select-none">
+            <span className="text-xs font-bold text-teal-800 dark:text-teal-400 select-none">
               {unit}
             </span>
           )}
@@ -142,7 +170,7 @@ export const SmartSlider: React.FC<SmartSliderProps> = ({
             {helpText ?? glossaryTerm?.explanation}
           </p>
           {glossaryTerm?.example && (
-            <p className="text-teal-800 dark:text-teal-300 bg-white/70 dark:bg-slate-900/60 rounded-lg px-2.5 py-1.5">
+            <p className="text-teal-900 dark:text-teal-200 bg-white/75 dark:bg-slate-900/60 rounded-lg px-2.5 py-1.5">
               <strong>Ejemplo:</strong> {glossaryTerm.example}
             </p>
           )}
@@ -150,9 +178,9 @@ export const SmartSlider: React.FC<SmartSliderProps> = ({
             <button
               type="button"
               onClick={() => navigate('glosario', glossaryTerm.id)}
-              className="inline-flex items-center gap-1 font-bold text-teal-700 dark:text-teal-300 hover:underline pt-0.5"
+              className="inline-flex items-center gap-1 font-bold text-teal-800 dark:text-teal-300 hover:underline pt-0.5"
             >
-              <BookOpen className="w-3.5 h-3.5" />
+              <BookOpen className="w-3.5 h-3.5" aria-hidden="true" />
               Ver ficha completa en el Glosario →
             </button>
           )}
@@ -162,7 +190,7 @@ export const SmartSlider: React.FC<SmartSliderProps> = ({
       <div className="relative flex items-center py-1">
         <div className="w-full h-1.5 rounded-full bg-slate-200 dark:bg-slate-700 overflow-hidden pointer-events-none absolute">
           <div
-            className="h-full bg-gradient-to-r from-teal-600 to-teal-400 rounded-full transition-all duration-75"
+            className="h-full bg-gradient-to-r from-teal-700 to-teal-500 rounded-full transition-all duration-75"
             style={{ width: `${pct}%` }}
           />
         </div>
@@ -188,11 +216,12 @@ export const SmartSlider: React.FC<SmartSliderProps> = ({
                   <button
                     key={p.label}
                     type="button"
+                    aria-pressed={isActive}
                     onClick={() => onChange(p.value)}
                     className={`px-2 py-0.5 rounded-md text-xs font-semibold transition-all border ${
                       isActive
-                        ? 'bg-teal-600 text-white border-teal-600 shadow-xs'
-                        : 'bg-white dark:bg-slate-900 text-slate-600 dark:text-slate-300 border-slate-200 dark:border-slate-700 hover:border-teal-500 hover:text-teal-700 dark:hover:text-teal-300'
+                        ? 'bg-teal-700 text-white border-teal-700 shadow-xs'
+                        : 'bg-white dark:bg-slate-900 text-slate-700 dark:text-slate-300 border-slate-200 dark:border-slate-700 hover:border-teal-600 hover:text-teal-800 dark:hover:text-teal-300'
                     }`}
                   >
                     {p.label}
@@ -203,7 +232,7 @@ export const SmartSlider: React.FC<SmartSliderProps> = ({
           ) : (
             <span />
           )}
-          {hint && <span className="text-xs text-slate-500 dark:text-slate-400">{hint}</span>}
+          {hint && <span className="text-xs text-slate-600 dark:text-slate-400">{hint}</span>}
         </div>
       )}
     </div>

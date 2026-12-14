@@ -15,7 +15,8 @@ import {
   calculateAmortizeVsInvest,
 } from '../engines/amortizeVsInvest';
 import { useApp } from '../store/AppContext';
-import { buildShareUrl, formatEur, formatPct, getParamNumber, readShareParams } from '../utils/format';
+import { useChartTheme } from '../hooks/useChartTheme';
+import { formatEur, formatPct, getParamNumber, readShareParams, shareSimulation } from '../utils/format';
 import { SimulatorHeader } from '../components/ui/SimulatorHeader';
 import { SmartSlider } from '../components/ui/SmartSlider';
 import { ConceptBadge } from '../components/ui/ConceptBadge';
@@ -33,22 +34,21 @@ const DEFAULTS: AmortizeVsInvestInput = {
 
 export const AmortizeVsInvestPage: React.FC = () => {
   const { showToast } = useApp();
+  const chartTheme = useChartTheme();
 
-  const initial = useMemo<AmortizeVsInvestInput>(() => {
+  const [input, setInput] = useState<AmortizeVsInvestInput>(() => {
     const sp = readShareParams('amortizar-invertir');
     if (!sp) return DEFAULTS;
     return {
-      lumpSum: getParamNumber(sp, 'ls', DEFAULTS.lumpSum),
-      remainingMortgage: getParamNumber(sp, 'rem', DEFAULTS.remainingMortgage),
-      remainingYears: getParamNumber(sp, 'yrs', DEFAULTS.remainingYears),
-      mortgageTinPct: getParamNumber(sp, 'tin', DEFAULTS.mortgageTinPct),
-      earlyRepaymentFeePct: getParamNumber(sp, 'fee', DEFAULTS.earlyRepaymentFeePct),
-      expectedGrossReturnPct: getParamNumber(sp, 'ret', DEFAULTS.expectedGrossReturnPct),
-      capitalGainsTaxPct: getParamNumber(sp, 'tax', DEFAULTS.capitalGainsTaxPct),
+      lumpSum: getParamNumber(sp, 'ls', DEFAULTS.lumpSum, 0, 5000000),
+      remainingMortgage: getParamNumber(sp, 'rem', DEFAULTS.remainingMortgage, 0, 5000000),
+      remainingYears: getParamNumber(sp, 'yrs', DEFAULTS.remainingYears, 1, 50),
+      mortgageTinPct: getParamNumber(sp, 'tin', DEFAULTS.mortgageTinPct, 0, 20),
+      earlyRepaymentFeePct: getParamNumber(sp, 'fee', DEFAULTS.earlyRepaymentFeePct, 0, 10),
+      expectedGrossReturnPct: getParamNumber(sp, 'ret', DEFAULTS.expectedGrossReturnPct, 0, 25),
+      capitalGainsTaxPct: getParamNumber(sp, 'tax', DEFAULTS.capitalGainsTaxPct, 0, 35),
     };
-  }, []);
-
-  const [input, setInput] = useState<AmortizeVsInvestInput>(initial);
+  });
   const [snapshot, setSnapshot] = useState<AmortizeVsInvestInput | null>(null);
 
   const update = <K extends keyof AmortizeVsInvestInput>(key: K, val: AmortizeVsInvestInput[K]) => {
@@ -62,28 +62,25 @@ export const AmortizeVsInvestPage: React.FC = () => {
 
   const result = useMemo(() => calculateAmortizeVsInvest(input), [input]);
 
-  const handleShare = async () => {
-    const url = buildShareUrl('amortizar-invertir', {
-      ls: input.lumpSum,
-      rem: input.remainingMortgage,
-      yrs: input.remainingYears,
-      tin: input.mortgageTinPct,
-      fee: input.earlyRepaymentFeePct,
-      ret: input.expectedGrossReturnPct,
-      tax: input.capitalGainsTaxPct,
-    });
-    try {
-      await navigator.clipboard.writeText(url);
-      showToast('Enlace copiado');
-    } catch {
-      window.history.replaceState({}, '', url);
-    }
-  };
+  const handleShare = () =>
+    shareSimulation(
+      'amortizar-invertir',
+      {
+        ls: input.lumpSum,
+        rem: input.remainingMortgage,
+        yrs: input.remainingYears,
+        tin: input.mortgageTinPct,
+        fee: input.earlyRepaymentFeePct,
+        ret: input.expectedGrossReturnPct,
+        tax: input.capitalGainsTaxPct,
+      },
+      showToast
+    );
 
   const chartData = [
-    { name: 'Amortizar (cuota)', beneficio: Math.max(0, Math.round(result.amortizeReduceQuota.netBenefit)), color: '#64748b' },
-    { name: 'Amortizar (plazo)', beneficio: Math.max(0, Math.round(result.amortizeReduceTerm.netBenefit)), color: '#0f766e' },
-    { name: 'Invertir (neto tras IRPF)', beneficio: Math.max(0, Math.round(result.investOption.netGain)), color: '#6366f1' },
+    { name: 'Amort. Cuota', beneficio: Math.max(0, Math.round(result.amortizeReduceQuota.netBenefit)), color: '#64748b' },
+    { name: 'Amort. Plazo', beneficio: Math.max(0, Math.round(result.amortizeReduceTerm.netBenefit)), color: '#0f766e' },
+    { name: 'Invertir (neto)', beneficio: Math.max(0, Math.round(result.investOption.netGain)), color: '#6366f1' },
   ];
 
   return (
@@ -132,10 +129,10 @@ export const AmortizeVsInvestPage: React.FC = () => {
           <SmartSlider label="Rentabilidad anual esperada invirtiendo" value={input.expectedGrossReturnPct} onChange={(v) => update('expectedGrossReturnPct', v)} min={1.0} max={12.0} step={0.5} unit="%" glossaryId="coste-oportunidad" />
           <div className="rounded-xl bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 p-3.5 text-xs text-slate-600 dark:text-slate-300 space-y-1">
             <p className="font-bold text-slate-800 dark:text-slate-100">
-              Fiscalidad del ahorro aplicada (tramos España)
+              Fiscalidad del ahorro aplicada (tramos España 2025–2026)
             </p>
             <p>
-              Se aplican automáticamente los tramos progresivos del IRPF del ahorro sobre la plusvalía: <strong>19%</strong> hasta 6.000 €, <strong>21%</strong> hasta 50.000 €, <strong>23%</strong> hasta 200.000 € y <strong>27%–28%</strong> en adelante.
+              Tramos progresivos vigentes (Ley 7/2024): <strong>19%</strong> hasta 6.000 €, <strong>21%</strong> hasta 50.000 €, <strong>23%</strong> hasta 200.000 €, <strong>27%</strong> hasta 300.000 € y <strong>30%</strong> en adelante. Ambas opciones se comparan de forma simétrica al mismo horizonte reinvirtiendo el flujo liberado.
             </p>
           </div>
         </div>
@@ -211,11 +208,17 @@ export const AmortizeVsInvestPage: React.FC = () => {
             <div className="h-60 w-full">
               <ResponsiveContainer width="100%" height="100%">
                 <BarChart data={chartData} margin={{ top: 5, right: 15, left: 5, bottom: 5 }}>
-                  <CartesianGrid strokeDasharray="3 3" stroke="#cbd5e1" opacity={0.35} />
-                  <XAxis dataKey="name" tick={{ fontSize: 12 }} />
-                  <YAxis tickFormatter={(v) => `${Math.round(v / 1000)}k €`} tick={{ fontSize: 11 }} />
-                  <Tooltip formatter={(val: number) => formatEur(val)} />
-                  <Bar dataKey="beneficio" radius={[8, 8, 0, 0]}>
+                  <CartesianGrid strokeDasharray="3 3" stroke={chartTheme.gridStroke} opacity={0.45} />
+                  <XAxis dataKey="name" tick={chartTheme.axisTick} />
+                  <YAxis tickFormatter={(v) => `${Math.round(v / 1000)}k €`} tick={chartTheme.axisTick} />
+                  <Tooltip
+                    cursor={chartTheme.barCursor}
+                    contentStyle={chartTheme.tooltipContentStyle}
+                    labelStyle={chartTheme.tooltipLabelStyle}
+                    itemStyle={chartTheme.tooltipItemStyle}
+                    formatter={(val: number) => formatEur(val)}
+                  />
+                  <Bar dataKey="beneficio" radius={[8, 8, 0, 0]} maxBarSize={56}>
                     {chartData.map((entry) => (
                       <Cell key={entry.name} fill={entry.color} />
                     ))}

@@ -1,7 +1,9 @@
+import { annualToEquivalentMonthlyRate } from './financialMath';
+
 export interface CompoundInput {
   initialAmount: number;
   monthlyContribution: number;
-  annualReturnPct: number;
+  annualReturnPct: number; // Tasa efectiva anual esperada (%)
   years: number;
   annualInflationPct: number;
 }
@@ -29,7 +31,8 @@ export function calculateCompound(input: CompoundInput): CompoundResult {
   const initial = Math.max(0, input.initialAmount);
   const monthly = Math.max(0, input.monthlyContribution);
   const years = Math.max(1, Math.min(50, Math.round(input.years)));
-  const monthlyRate = Math.max(0, input.annualReturnPct) / 100 / 12;
+  // Tasa mensual equivalente efectiva: (1 + r_anual)^(1/12) - 1
+  const monthlyRate = annualToEquivalentMonthlyRate(Math.max(0, input.annualReturnPct));
   const inflationRate = Math.max(0, input.annualInflationPct) / 100;
 
   let balance = initial;

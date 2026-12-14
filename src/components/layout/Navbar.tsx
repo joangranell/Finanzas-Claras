@@ -49,34 +49,35 @@ export const Navbar: React.FC = () => {
   };
 
   return (
-    <header className="no-print sticky top-0 z-40 bg-white/85 dark:bg-slate-950/85 backdrop-blur-md border-b border-slate-200/80 dark:border-slate-800">
-      <div className="max-w-7xl mx-auto px-4 sm:px-6 h-16 flex items-center justify-between gap-4">
+    <header className="no-print sticky top-0 z-40 bg-white/90 dark:bg-slate-950/90 backdrop-blur-md border-b border-slate-200/80 dark:border-slate-800">
+      <div className="max-w-7xl mx-auto px-4 sm:px-6 h-16 flex items-center justify-between gap-3">
         <button
           type="button"
           onClick={() => handleNav('home')}
-          className="flex items-center gap-2.5 text-left group"
+          className="flex items-center gap-2.5 text-left group shrink-0"
         >
           <div className="w-9 h-9 rounded-xl bg-gradient-to-br from-teal-700 to-teal-500 text-white font-extrabold text-sm grid place-items-center shadow-sm group-hover:scale-105 transition-transform">
             {BRAND.shortMark}
           </div>
           <div>
-            <span className="block text-base font-extrabold tracking-tight text-slate-900 dark:text-white leading-tight">
+            <span className="block text-base font-extrabold tracking-tight text-slate-900 dark:text-white leading-tight whitespace-nowrap">
               {BRAND.name}
             </span>
-            <span className="hidden sm:block text-[11px] font-medium text-slate-500 dark:text-slate-400">
+            <span className="hidden lg:block text-[11px] font-medium text-slate-600 dark:text-slate-400 whitespace-nowrap">
               {BRAND.tagline}
             </span>
           </div>
         </button>
 
-        <nav className="hidden md:flex items-center gap-1">
+        <nav aria-label="Navegación principal" className="hidden md:flex items-center gap-1">
           <button
             type="button"
             onClick={() => handleNav('home')}
-            className={`px-3 py-2 rounded-xl text-sm font-semibold transition-colors ${
+            aria-current={route === 'home' ? 'page' : undefined}
+            className={`px-3 py-2 rounded-xl text-sm font-semibold transition-colors whitespace-nowrap ${
               route === 'home'
                 ? 'bg-teal-50 text-teal-800 dark:bg-teal-950/70 dark:text-teal-300'
-                : 'text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800/70'
+                : 'text-slate-700 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800/70'
             }`}
           >
             Inicio
@@ -86,22 +87,27 @@ export const Navbar: React.FC = () => {
             <button
               type="button"
               onClick={() => setMenuOpen((o) => !o)}
-              className={`inline-flex items-center gap-1 px-3 py-2 rounded-xl text-sm font-semibold transition-colors ${
+              aria-expanded={menuOpen}
+              aria-haspopup="true"
+              className={`inline-flex items-center gap-1 px-3 py-2 rounded-xl text-sm font-semibold transition-colors whitespace-nowrap ${
                 isSimRoute || menuOpen
                   ? 'bg-teal-50 text-teal-800 dark:bg-teal-950/70 dark:text-teal-300'
-                  : 'text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800/70'
+                  : 'text-slate-700 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800/70'
               }`}
             >
               Simuladores (9)
-              <ChevronDown className={`w-4 h-4 transition-transform ${menuOpen ? 'rotate-180' : ''}`} />
+              <ChevronDown
+                className={`w-4 h-4 transition-transform ${menuOpen ? 'rotate-180' : ''}`}
+                aria-hidden="true"
+              />
             </button>
 
             {menuOpen && (
               <>
                 <div className="fixed inset-0 z-10" onClick={() => setMenuOpen(false)} />
-                <div className="absolute left-0 mt-2 w-[540px] rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 shadow-xl p-4 grid grid-cols-2 gap-4 z-20">
+                <div className="absolute left-1/2 -translate-x-1/2 mt-2 w-[min(540px,calc(100vw-2rem))] rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 shadow-xl p-4 grid grid-cols-2 gap-4 z-20">
                   <div>
-                    <p className="text-[11px] font-extrabold uppercase tracking-wider text-teal-700 dark:text-teal-400 px-2 pb-2">
+                    <p className="text-[11px] font-extrabold uppercase tracking-wider text-teal-800 dark:text-teal-400 px-2 pb-2">
                       Principales
                     </p>
                     <div className="space-y-1">
@@ -110,6 +116,7 @@ export const Navbar: React.FC = () => {
                           key={item.id}
                           type="button"
                           onClick={() => handleNav(item.id)}
+                          aria-current={route === item.id ? 'page' : undefined}
                           className={`w-full text-left px-2.5 py-2 rounded-xl text-xs font-semibold transition-colors ${
                             route === item.id
                               ? 'bg-teal-50 text-teal-800 dark:bg-teal-950 dark:text-teal-300'
@@ -122,7 +129,7 @@ export const Navbar: React.FC = () => {
                     </div>
                   </div>
                   <div className="border-l border-slate-100 dark:border-slate-800 pl-4">
-                    <p className="text-[11px] font-extrabold uppercase tracking-wider text-indigo-700 dark:text-indigo-400 px-2 pb-2">
+                    <p className="text-[11px] font-extrabold uppercase tracking-wider text-indigo-800 dark:text-indigo-400 px-2 pb-2">
                       Más herramientas
                     </p>
                     <div className="space-y-1">
@@ -131,6 +138,7 @@ export const Navbar: React.FC = () => {
                           key={item.id}
                           type="button"
                           onClick={() => handleNav(item.id)}
+                          aria-current={route === item.id ? 'page' : undefined}
                           className={`w-full text-left px-2.5 py-2 rounded-xl text-xs font-semibold transition-colors ${
                             route === item.id
                               ? 'bg-teal-50 text-teal-800 dark:bg-teal-950 dark:text-teal-300'
@@ -150,59 +158,62 @@ export const Navbar: React.FC = () => {
           <button
             type="button"
             onClick={() => handleNav('glosario')}
-            className={`inline-flex items-center gap-1.5 px-3 py-2 rounded-xl text-sm font-semibold transition-colors ${
+            aria-current={route === 'glosario' ? 'page' : undefined}
+            className={`inline-flex items-center gap-1.5 px-3 py-2 rounded-xl text-sm font-semibold transition-colors whitespace-nowrap ${
               route === 'glosario'
                 ? 'bg-teal-50 text-teal-800 dark:bg-teal-950/70 dark:text-teal-300'
-                : 'text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800/70'
+                : 'text-slate-700 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800/70'
             }`}
           >
-            <BookOpen className="w-4 h-4" />
+            <BookOpen className="w-4 h-4" aria-hidden="true" />
             Glosario y Mitos
           </button>
 
           <button
             type="button"
             onClick={() => handleNav('comparar')}
-            className={`inline-flex items-center gap-1.5 px-3 py-2 rounded-xl text-sm font-semibold transition-colors ${
+            aria-current={route === 'comparar' ? 'page' : undefined}
+            className={`inline-flex items-center gap-1.5 px-3 py-2 rounded-xl text-sm font-semibold transition-colors whitespace-nowrap ${
               route === 'comparar'
                 ? 'bg-teal-50 text-teal-800 dark:bg-teal-950/70 dark:text-teal-300'
-                : 'text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800/70'
+                : 'text-slate-700 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800/70'
             }`}
           >
-            <Scale className="w-4 h-4" />
+            <Scale className="w-4 h-4" aria-hidden="true" />
             Comparador
             {scenarios.length > 0 && (
-              <span className="ml-0.5 px-1.5 py-0.5 rounded-full text-[11px] font-extrabold bg-teal-600 text-white leading-none">
+              <span className="ml-0.5 px-1.5 py-0.5 rounded-full text-[11px] font-extrabold bg-teal-700 text-white leading-none">
                 {scenarios.length}
               </span>
             )}
           </button>
         </nav>
 
-        <div className="flex items-center gap-2">
+        <div className="flex items-center gap-2 shrink-0">
           <button
             type="button"
             onClick={toggleDarkMode}
-            aria-label="Cambiar tema claro u oscuro"
+            aria-label={darkMode ? 'Cambiar a modo claro' : 'Cambiar a modo oscuro'}
             title={darkMode ? 'Cambiar a modo claro' : 'Cambiar a modo oscuro'}
-            className="p-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-700 dark:text-amber-300 hover:border-teal-500 transition-colors"
+            className="p-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-700 dark:text-amber-300 hover:border-teal-600 transition-colors"
           >
-            {darkMode ? <Sun className="w-4 h-4" /> : <Moon className="w-4 h-4" />}
+            {darkMode ? <Sun className="w-4 h-4" aria-hidden="true" /> : <Moon className="w-4 h-4" aria-hidden="true" />}
           </button>
 
           <button
             type="button"
             onClick={() => setMobileOpen((o) => !o)}
-            aria-label="Abrir menú"
+            aria-expanded={mobileOpen}
+            aria-label={mobileOpen ? 'Cerrar menú' : 'Abrir menú'}
             className="md:hidden p-2 rounded-xl border border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-200"
           >
-            {mobileOpen ? <X className="w-5 h-5" /> : <Menu className="w-5 h-5" />}
+            {mobileOpen ? <X className="w-5 h-5" aria-hidden="true" /> : <Menu className="w-5 h-5" aria-hidden="true" />}
           </button>
         </div>
       </div>
 
       {mobileOpen && (
-        <div className="md:hidden border-t border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-950 px-4 py-4 space-y-4">
+        <div className="md:hidden border-t border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-950 px-4 py-4 space-y-4 max-h-[calc(100dvh-4rem)] overflow-y-auto">
           <div className="flex gap-2">
             <button type="button" onClick={() => handleNav('home')} className="flex-1 py-2 rounded-xl bg-slate-100 dark:bg-slate-900 text-xs font-bold">
               Inicio
@@ -210,22 +221,24 @@ export const Navbar: React.FC = () => {
             <button type="button" onClick={() => handleNav('glosario')} className="flex-1 py-2 rounded-xl bg-slate-100 dark:bg-slate-900 text-xs font-bold">
               Glosario
             </button>
-            <button type="button" onClick={() => handleNav('comparar')} className="flex-1 py-2 rounded-xl bg-teal-600 text-white text-xs font-bold">
+            <button type="button" onClick={() => handleNav('comparar')} className="flex-1 py-2 rounded-xl bg-teal-700 text-white text-xs font-bold">
               Comparar ({scenarios.length})
             </button>
           </div>
           <div>
-            <p className="text-[11px] font-bold uppercase text-slate-400 mb-1.5">Simuladores</p>
+            <p className="text-[11px] font-bold uppercase text-slate-600 dark:text-slate-400 mb-1.5">
+              Simuladores
+            </p>
             <div className="grid grid-cols-1 gap-1">
               {[...CORE_SIMULATORS, ...EXTRA_SIMULATORS].map((item) => (
                 <button
                   key={item.id}
                   type="button"
                   onClick={() => handleNav(item.id)}
-                  className={`text-left px-3 py-2 rounded-xl text-xs font-semibold ${
+                  className={`text-left px-3 py-2.5 rounded-xl text-xs font-semibold ${
                     route === item.id
                       ? 'bg-teal-50 text-teal-800 dark:bg-teal-950 dark:text-teal-300'
-                      : 'text-slate-700 dark:text-slate-200'
+                      : 'text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-900'
                   }`}
                 >
                   {item.label}

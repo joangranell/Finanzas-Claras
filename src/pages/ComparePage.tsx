@@ -3,7 +3,6 @@ import {
   Bar,
   BarChart,
   CartesianGrid,
-  Legend,
   ResponsiveContainer,
   Tooltip,
   XAxis,
@@ -13,6 +12,8 @@ import { ArrowRight, Award, Printer, Scale, Sparkles, Trash2 } from 'lucide-reac
 import { ComparisonCategory, RouteId, SavedScenario, useApp } from '../store/AppContext';
 import { ConceptBadge } from '../components/ui/ConceptBadge';
 import { calculateMortgage, MortgageInput } from '../engines/mortgage';
+import { useChartTheme } from '../hooks/useChartTheme';
+import { trackEvent } from '../utils/analytics';
 import { formatEur, formatPct } from '../utils/format';
 
 const CATEGORY_META: Record<
@@ -60,7 +61,15 @@ function findBestIndices(items: SavedScenario[], metricKey: string, better: 'low
 }
 
 export const ComparePage: React.FC = () => {
-  const { scenarios, addScenario, removeScenario, clearScenariosByCategory, navigate, showToast } = useApp();
+  const {
+    scenarios,
+    addScenariosBatch,
+    removeScenario,
+    clearScenariosByCategory,
+    navigate,
+  } = useApp();
+  const chartTheme = useChartTheme();
+  const [confirmClear, setConfirmClear] = useState(false);
 
   const loadBankExample = () => {
     const base: Omit<MortgageInput, 'type' | 'fixedTinPct' | 'years' | 'annualLinkedCosts'> = {
@@ -90,14 +99,14 @@ export const ComparePage: React.FC = () => {
       },
     ];
 
-    offers.forEach(({ name, input }) => {
+    const built = offers.map(({ name, input }) => {
       const res = calculateMortgage(input);
       const stress2 = res.stressScenarios.find((s) => s.euriborDelta === 2);
       const typeLabel =
         input.type === 'fixed' ? 'Fija' : `Mixta (${res.effectiveMixedFixedYears}a fija)`;
 
-      addScenario({
-        category: 'hipoteca',
+      return {
+        category: 'hipoteca' as const,
         name,
         subtitle: `${formatEur(res.loanAmount)} a ${input.years} años · ${typeLabel}`,
         metrics: [
@@ -106,14 +115,14 @@ export const ComparePage: React.FC = () => {
             label: 'Cuota mensual inicial',
             value: res.initialMonthlyPayment,
             formatted: `${formatEur(res.initialMonthlyPayment)}/mes`,
-            better: 'lower',
+            better: 'lower' as const,
           },
           {
             key: 'tin',
             label: 'TIN inicial',
             value: res.initialTinPct,
             formatted: formatPct(res.initialTinPct),
-            better: 'lower',
+            better: 'lower' as const,
             glossaryId: 'tin',
           },
           {
@@ -121,7 +130,7 @@ export const ComparePage: React.FC = () => {
             label: 'TAE estimada (para comparar)',
             value: res.estimatedTaePct,
             formatted: formatPct(res.estimatedTaePct),
-            better: 'lower',
+            better: 'lower' as const,
             glossaryId: 'tae',
           },
           {
@@ -135,7 +144,7 @@ export const ComparePage: React.FC = () => {
               input.type === 'fixed'
                 ? `${formatEur(res.initialMonthlyPayment)} (sin cambio)`
                 : `${formatEur(stress2?.newMonthlyPayment ?? res.initialMonthlyPayment)}/mes`,
-            better: 'lower',
+            better: 'lower' as const,
             glossaryId: 'euribor',
           },
           {
@@ -143,31 +152,31 @@ export const ComparePage: React.FC = () => {
             label: 'Intereses totales',
             value: res.totalInterest,
             formatted: formatEur(res.totalInterest),
-            better: 'lower',
+            better: 'lower' as const,
           },
           {
             key: 'totalCost',
             label: 'Total pagado al banco (incl. gastos/seguros)',
             value: res.totalPaidToBank,
             formatted: formatEur(res.totalPaidToBank),
-            better: 'lower',
+            better: 'lower' as const,
           },
         ],
         chartValues: {
           primaryLabel: 'Capital prestado',
           primaryValue: res.loanAmount,
-          secondaryLabel: 'Intereses + comisiones + seguros',
+          secondaryLabel: 'Intereses y gastos',
           secondaryValue: res.totalInterest + res.openingFeeAmount + res.totalLinkedCosts,
         },
         highlightNote:
           input.type === 'fixed'
             ? `Cuota estable de ${formatEur(res.initialMonthlyPayment)}/mes durante ${input.years} años.`
             : `Cuota inicial baja, pero expuesta al Euríbor a partir del año ${res.effectiveMixedFixedYears + 1} y con seguros más caros.`,
-      });
+      };
     });
 
+    addScenariosBatch(built, 'Ejemplo de 3 bancos cargado para comparar', 'load_compare_example');
     setActiveCategory('hipoteca');
-    showToast('Ejemplo de 3 bancos cargado para comparar');
   };
 
   const availableCategories = useMemo(() => {
@@ -251,7 +260,8 @@ export const ComparePage: React.FC = () => {
   }, [currentItems, effectiveCategory]);
 
   const chartData = currentItems.map((s) => ({
-    name: s.name.length > 18 ? s.name.slice(0, 17) + '…' : s.name,
+    name: s.name.length > 14 ? s.name.slice(0, 13) + '…' : s.name,
+    fullName: s.name,
     [s.chartValues.primaryLabel]: Math.round(s.chartValues.primaryValue),
     [s.chartValues.secondaryLabel]: Math.round(s.chartValues.secondaryValue),
   }));
@@ -282,9 +292,9 @@ export const ComparePage: React.FC = () => {
           <button
             type="button"
             onClick={() => navigate('hipoteca')}
-            className="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl bg-teal-600 hover:bg-teal-700 text-white text-sm font-bold"
+            className="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl bg-teal-700 hover:bg-teal-800 text-white text-sm font-bold"
           >
-            Simular Hipotecas <ArrowRight className="w-4 h-4" />
+            Simular Hipotecas <ArrowRight className="w-4 h-4" aria-hidden="true" />
           </button>
           <button
             type="button"
@@ -314,42 +324,74 @@ export const ComparePage: React.FC = () => {
           <button
             type="button"
             onClick={() => navigate(CATEGORY_META[effectiveCategory].route)}
-            className="px-3.5 py-2 rounded-xl bg-teal-600 hover:bg-teal-700 text-white text-xs font-bold"
+            className="px-3.5 py-2 rounded-xl bg-teal-700 hover:bg-teal-800 text-white text-xs font-bold"
           >
             + Añadir otra opción de {CATEGORY_META[effectiveCategory].label}
           </button>
           <button
             type="button"
-            onClick={() => window.print()}
+            onClick={() => {
+              trackEvent('export_pdf', { simulator: 'comparar' });
+              window.print();
+            }}
             className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 text-xs font-bold"
           >
-            <Printer className="w-3.5 h-3.5" />
+            <Printer className="w-3.5 h-3.5" aria-hidden="true" />
             Exportar PDF
           </button>
-          <button
-            type="button"
-            onClick={() => clearScenariosByCategory(effectiveCategory)}
-            className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-rose-50 dark:bg-rose-950/50 text-rose-700 dark:text-rose-300 border border-rose-200 dark:border-rose-800 text-xs font-bold hover:bg-rose-100"
-          >
-            <Trash2 className="w-3.5 h-3.5" />
-            Vaciar grupo
-          </button>
+          {!confirmClear ? (
+            <button
+              type="button"
+              onClick={() => setConfirmClear(true)}
+              className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-rose-50 dark:bg-rose-950/50 text-rose-700 dark:text-rose-300 border border-rose-200 dark:border-rose-800 text-xs font-bold hover:bg-rose-100"
+            >
+              <Trash2 className="w-3.5 h-3.5" aria-hidden="true" />
+              Vaciar grupo
+            </button>
+          ) : (
+            <div className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl bg-rose-100 dark:bg-rose-950 border border-rose-300 dark:border-rose-800 text-xs">
+              <span className="font-bold text-rose-900 dark:text-rose-200">¿Seguro?</span>
+              <button
+                type="button"
+                onClick={() => {
+                  clearScenariosByCategory(effectiveCategory);
+                  setConfirmClear(false);
+                }}
+                className="px-2 py-0.5 rounded-lg bg-rose-700 text-white font-bold"
+              >
+                Sí, vaciar
+              </button>
+              <button
+                type="button"
+                onClick={() => setConfirmClear(false)}
+                className="px-2 py-0.5 rounded-lg bg-white dark:bg-slate-800 text-slate-700 dark:text-slate-200 font-semibold"
+              >
+                No
+              </button>
+            </div>
+          )}
         </div>
       </div>
 
       {/* Category tabs */}
-      <div className="no-print flex flex-wrap gap-2">
+      <div role="tablist" aria-label="Categorías comparadas" className="no-print flex flex-wrap gap-2">
         {availableCategories.map((cat) => {
           const count = scenarios.filter((s) => s.category === cat).length;
+          const active = effectiveCategory === cat;
           return (
             <button
               key={cat}
+              role="tab"
+              aria-selected={active}
               type="button"
-              onClick={() => setActiveCategory(cat)}
+              onClick={() => {
+                setActiveCategory(cat);
+                setConfirmClear(false);
+              }}
               className={`px-4 py-2 rounded-xl text-xs font-extrabold transition-colors border ${
-                effectiveCategory === cat
-                  ? 'bg-slate-900 dark:bg-teal-600 text-white border-transparent'
-                  : 'bg-white dark:bg-slate-900 text-slate-700 dark:text-slate-300 border-slate-200 dark:border-slate-800 hover:border-teal-500'
+                active
+                  ? 'bg-slate-900 dark:bg-teal-700 text-white border-transparent'
+                  : 'bg-white dark:bg-slate-900 text-slate-700 dark:text-slate-300 border-slate-200 dark:border-slate-800 hover:border-teal-600'
               }`}
             >
               {CATEGORY_META[cat].label} ({count})
@@ -390,31 +432,32 @@ export const ComparePage: React.FC = () => {
       )}
 
       {/* Comparison Table */}
-      <div className="overflow-x-auto rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 shadow-xs">
-        <table className="w-full text-left border-collapse text-sm">
+      <div className="overflow-x-auto rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 shadow-xs print-expand">
+        <table className="w-full text-left border-collapse text-sm print:text-xs">
           <thead>
             <tr className="border-b border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-950/60">
-              <th className="p-4 text-xs font-extrabold uppercase tracking-wider text-slate-500 dark:text-slate-400 min-w-[200px]">
+              <th scope="col" className="p-3 sm:p-4 text-xs font-extrabold uppercase tracking-wider text-slate-600 dark:text-slate-400 min-w-[160px] print:min-w-0">
                 Concepto / Métrica
               </th>
               {currentItems.map((item) => (
-                <th key={item.id} className="p-4 min-w-[200px]">
+                <th key={item.id} scope="col" className="p-3 sm:p-4 min-w-[170px] print:min-w-0">
                   <div className="flex items-start justify-between gap-2">
                     <div>
                       <p className="font-extrabold text-slate-900 dark:text-white text-sm">
                         {item.name}
                       </p>
-                      <p className="text-[11px] font-medium text-slate-500 dark:text-slate-400 mt-0.5">
+                      <p className="text-[11px] font-medium text-slate-600 dark:text-slate-400 mt-0.5">
                         {item.subtitle}
                       </p>
                     </div>
                     <button
                       type="button"
                       onClick={() => removeScenario(item.id)}
+                      aria-label={`Eliminar ${item.name}`}
                       title="Eliminar escenario"
-                      className="no-print p-1 rounded-lg text-slate-400 hover:text-rose-600 hover:bg-rose-50 dark:hover:bg-rose-950"
+                      className="no-print p-1.5 rounded-lg text-slate-500 dark:text-slate-400 hover:text-rose-600 hover:bg-rose-50 dark:hover:bg-rose-950"
                     >
-                      <Trash2 className="w-3.5 h-3.5" />
+                      <Trash2 className="w-3.5 h-3.5" aria-hidden="true" />
                     </button>
                   </div>
                 </th>
@@ -426,20 +469,21 @@ export const ComparePage: React.FC = () => {
               const bestSet = findBestIndices(currentItems, def.key, def.better);
               return (
                 <tr key={def.key} className="hover:bg-slate-50/70 dark:hover:bg-slate-800/40">
-                  <td className="p-4 font-semibold text-slate-700 dark:text-slate-200">
+                  <th scope="row" className="p-3 sm:p-4 font-semibold text-slate-700 dark:text-slate-200">
                     <div className="flex flex-col gap-1 items-start">
                       <span>{def.label}</span>
                       {def.glossaryId && <ConceptBadge glossaryId={def.glossaryId} compact />}
                     </div>
-                  </td>
+                  </th>
                   {currentItems.map((item, idx) => {
                     const metric = item.metrics.find((m) => m.key === def.key);
                     const isBest = bestSet.has(idx);
                     return (
-                      <td key={item.id} className="p-4 font-mono tabular-nums">
+                      <td key={item.id} className="p-3 sm:p-4 font-mono tabular-nums">
                         {isBest ? (
-                          <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-emerald-100 dark:bg-emerald-950/80 text-emerald-800 dark:text-emerald-300 font-extrabold text-xs sm:text-sm">
-                            {metric?.formatted ?? '—'} ✓
+                          <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-emerald-100 dark:bg-emerald-950/80 text-emerald-900 dark:text-emerald-300 font-extrabold text-xs sm:text-sm">
+                            {metric?.formatted ?? '—'} <span aria-hidden="true">✓</span>
+                            <span className="sr-only">(mejor opción)</span>
                           </span>
                         ) : (
                           <span className="font-semibold text-slate-800 dark:text-slate-200">
@@ -453,11 +497,11 @@ export const ComparePage: React.FC = () => {
               );
             })}
             <tr>
-              <td className="p-4 font-semibold text-slate-700 dark:text-slate-200">
+              <th scope="row" className="p-3 sm:p-4 font-semibold text-slate-700 dark:text-slate-200">
                 Lectura rápida
-              </td>
+              </th>
               {currentItems.map((item) => (
-                <td key={item.id} className="p-4 text-xs text-slate-600 dark:text-slate-400">
+                <td key={item.id} className="p-3 sm:p-4 text-xs text-slate-600 dark:text-slate-400">
                   {item.highlightNote}
                 </td>
               ))}
@@ -466,29 +510,58 @@ export const ComparePage: React.FC = () => {
         </table>
       </div>
 
-      {/* Visual Chart Comparison */}
+      {/* Visual Chart Comparison (leyenda HTML propia para evitar solapamientos en móvil 390px) */}
       {currentItems.length >= 2 && (
-        <div className="rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 p-6">
-          <h2 className="text-base font-extrabold text-slate-900 dark:text-white mb-4">
-            Comparativa visual ({currentItems[0].chartValues.primaryLabel} vs {currentItems[0].chartValues.secondaryLabel})
-          </h2>
-          <div className="h-72 w-full">
+        <div className="rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 p-5 sm:p-6 space-y-4 overflow-hidden print-break-inside-avoid">
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+            <h2 className="text-base font-extrabold text-slate-900 dark:text-white">
+              Comparativa visual
+            </h2>
+            <div className="flex flex-wrap items-center gap-4 text-xs font-semibold text-slate-700 dark:text-slate-300">
+              <span className="inline-flex items-center gap-1.5">
+                <span className="w-3 h-3 rounded-xs bg-teal-700 shrink-0" />
+                {currentItems[0].chartValues.primaryLabel}
+              </span>
+              <span className="inline-flex items-center gap-1.5">
+                <span className="w-3 h-3 rounded-xs bg-amber-500 shrink-0" />
+                {currentItems[0].chartValues.secondaryLabel}
+              </span>
+            </div>
+          </div>
+
+          <div className="h-72 w-full min-w-0">
             <ResponsiveContainer width="100%" height="100%">
-              <BarChart data={chartData} margin={{ top: 10, right: 20, left: 10, bottom: 5 }}>
-                <CartesianGrid strokeDasharray="3 3" stroke="#cbd5e1" opacity={0.35} />
-                <XAxis dataKey="name" tick={{ fontSize: 12 }} />
-                <YAxis tickFormatter={(v) => `${Math.round(v / 1000)}k €`} tick={{ fontSize: 12 }} />
-                <Tooltip formatter={(value: number) => formatEur(value)} />
-                <Legend />
+              <BarChart data={chartData} margin={{ top: 8, right: 12, left: 0, bottom: 16 }}>
+                <CartesianGrid strokeDasharray="3 3" stroke={chartTheme.gridStroke} opacity={0.45} />
+                <XAxis
+                  dataKey="name"
+                  tick={chartTheme.axisTick}
+                  interval={0}
+                  tickMargin={8}
+                />
+                <YAxis
+                  width={56}
+                  tickFormatter={(v) => `${Math.round(v / 1000)}k €`}
+                  tick={chartTheme.axisTick}
+                />
+                <Tooltip
+                  cursor={chartTheme.barCursor}
+                  contentStyle={chartTheme.tooltipContentStyle}
+                  labelStyle={chartTheme.tooltipLabelStyle}
+                  itemStyle={chartTheme.tooltipItemStyle}
+                  formatter={(value: number) => formatEur(value)}
+                />
                 <Bar
                   dataKey={currentItems[0].chartValues.primaryLabel}
                   fill="#0f766e"
-                  radius={[8, 8, 0, 0]}
+                  radius={[6, 6, 0, 0]}
+                  maxBarSize={48}
                 />
                 <Bar
                   dataKey={currentItems[0].chartValues.secondaryLabel}
                   fill="#f59e0b"
-                  radius={[8, 8, 0, 0]}
+                  radius={[6, 6, 0, 0]}
+                  maxBarSize={48}
                 />
               </BarChart>
             </ResponsiveContainer>

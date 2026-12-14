@@ -3,6 +3,7 @@ import {
   Bar,
   BarChart,
   CartesianGrid,
+  Legend,
   ResponsiveContainer,
   Tooltip,
   XAxis,
@@ -11,14 +12,15 @@ import {
 import { CheckCircle2, Lightbulb, Scale } from 'lucide-react';
 import { calculatePayroll, ContractType, PayrollInput } from '../engines/payroll';
 import { useApp } from '../store/AppContext';
+import { useChartTheme } from '../hooks/useChartTheme';
 import {
-  buildShareUrl,
   formatEur,
   formatPct,
   getParamBoolean,
   getParamNumber,
   getParamString,
   readShareParams,
+  shareSimulation,
 } from '../utils/format';
 import { SimulatorHeader } from '../components/ui/SimulatorHeader';
 import { SmartSlider } from '../components/ui/SmartSlider';
@@ -36,22 +38,21 @@ const DEFAULTS: PayrollInput = {
 
 export const PayrollPage: React.FC = () => {
   const { addScenario, showToast } = useApp();
+  const chartTheme = useChartTheme();
 
-  const initial = useMemo<PayrollInput>(() => {
+  const [input, setInput] = useState<PayrollInput>(() => {
     const sp = readShareParams('nomina');
     if (!sp) return DEFAULTS;
     const np = getParamNumber(sp, 'np', DEFAULTS.numPays);
     const ct = getParamString(sp, 'ct', DEFAULTS.contractType) as ContractType;
     return {
-      grossAnnualSalary: getParamNumber(sp, 'sal', DEFAULTS.grossAnnualSalary),
+      grossAnnualSalary: getParamNumber(sp, 'sal', DEFAULTS.grossAnnualSalary, 0, 1000000),
       numPays: np === 12 ? 12 : 14,
       contractType: ct === 'temporal' ? 'temporal' : 'indefinido',
-      childrenUnder25: getParamNumber(sp, 'ch', DEFAULTS.childrenUnder25),
+      childrenUnder25: getParamNumber(sp, 'ch', DEFAULTS.childrenUnder25, 0, 12),
       ageOver65: getParamBoolean(sp, 'o65', DEFAULTS.ageOver65),
     };
-  }, []);
-
-  const [input, setInput] = useState<PayrollInput>(initial);
+  });
   const [compareOpen, setCompareOpen] = useState(false);
   const [snapshot, setSnapshot] = useState<PayrollInput | null>(null);
 
@@ -66,21 +67,18 @@ export const PayrollPage: React.FC = () => {
 
   const result = useMemo(() => calculatePayroll(input), [input]);
 
-  const handleShare = async () => {
-    const url = buildShareUrl('nomina', {
-      sal: input.grossAnnualSalary,
-      np: input.numPays,
-      ct: input.contractType,
-      ch: input.childrenUnder25,
-      o65: input.ageOver65,
-    });
-    try {
-      await navigator.clipboard.writeText(url);
-      showToast('Enlace de nómina copiado');
-    } catch {
-      window.history.replaceState({}, '', url);
-    }
-  };
+  const handleShare = () =>
+    shareSimulation(
+      'nomina',
+      {
+        sal: input.grossAnnualSalary,
+        np: input.numPays,
+        ct: input.contractType,
+        ch: input.childrenUnder25,
+        o65: input.ageOver65,
+      },
+      showToast
+    );
 
   const bracketChart = result.brackets
     .filter((b) => b.taxableInBracket > 0)
@@ -146,20 +144,21 @@ export const PayrollPage: React.FC = () => {
             ]}
           />
 
-          <div className="grid grid-cols-2 gap-3">
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
             <div>
-              <label className="block text-xs font-bold text-slate-600 dark:text-slate-300 mb-1.5">
+              <span className="block text-xs font-bold text-slate-600 dark:text-slate-300 mb-1.5">
                 Número de pagas
-              </label>
+              </span>
               <div className="grid grid-cols-2 gap-1.5">
                 {([12, 14] as const).map((np) => (
                   <button
                     key={np}
                     type="button"
+                    aria-pressed={input.numPays === np}
                     onClick={() => update('numPays', np)}
                     className={`py-2 rounded-xl text-xs font-bold border ${
                       input.numPays === np
-                        ? 'bg-teal-600 text-white border-teal-600'
+                        ? 'bg-teal-700 text-white border-teal-700'
                         : 'bg-slate-50 dark:bg-slate-950 border-slate-200 dark:border-slate-800'
                     }`}
                   >
@@ -170,18 +169,19 @@ export const PayrollPage: React.FC = () => {
             </div>
 
             <div>
-              <label className="block text-xs font-bold text-slate-600 dark:text-slate-300 mb-1.5">
+              <span className="block text-xs font-bold text-slate-600 dark:text-slate-300 mb-1.5">
                 Tipo de contrato
-              </label>
+              </span>
               <div className="grid grid-cols-2 gap-1.5">
                 {(['indefinido', 'temporal'] as const).map((ct) => (
                   <button
                     key={ct}
                     type="button"
+                    aria-pressed={input.contractType === ct}
                     onClick={() => update('contractType', ct)}
                     className={`py-2 rounded-xl text-xs font-bold border capitalize ${
                       input.contractType === ct
-                        ? 'bg-teal-600 text-white border-teal-600'
+                        ? 'bg-teal-700 text-white border-teal-700'
                         : 'bg-slate-50 dark:bg-slate-950 border-slate-200 dark:border-slate-800'
                     }`}
                   >
@@ -241,27 +241,30 @@ export const PayrollPage: React.FC = () => {
 
             <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
               <div className="rounded-xl bg-slate-50 dark:bg-slate-800/70 p-3.5">
-                <p className="text-[11px] text-slate-500">IRPF efectivo real</p>
+                <p className="text-[11px] text-slate-600 dark:text-slate-400">IRPF efectivo real</p>
                 <p className="text-xl font-extrabold font-mono text-violet-700 dark:text-violet-300">
                   {formatPct(result.irpfEffectivePct)}
                 </p>
-                <p className="text-[11px] text-slate-500">{formatEur(result.irpfAnnual)}/año</p>
+                <p className="text-[11px] text-slate-600 dark:text-slate-400">{formatEur(result.irpfAnnual)}/año</p>
               </div>
 
               <div className="rounded-xl bg-slate-50 dark:bg-slate-800/70 p-3.5">
-                <p className="text-[11px] text-slate-500">Tramo marginal (último €)</p>
-                <p className="text-xl font-extrabold font-mono text-amber-600 dark:text-amber-400">
+                <p className="text-[11px] text-slate-600 dark:text-slate-400">Tramo marginal (último €)</p>
+                <p className="text-xl font-extrabold font-mono text-amber-700 dark:text-amber-400">
                   {result.irpfMarginalPct} %
                 </p>
-                <p className="text-[11px] text-slate-500">Solo para el último escalón</p>
+                <p className="text-[11px] text-slate-600 dark:text-slate-400">Solo para el último escalón</p>
               </div>
 
               <div className="rounded-xl bg-slate-50 dark:bg-slate-800/70 p-3.5">
-                <p className="text-[11px] text-slate-500">Seguridad Social</p>
+                <p className="text-[11px] text-slate-600 dark:text-slate-400">Seguridad Social (2026)</p>
                 <p className="text-xl font-extrabold font-mono text-slate-800 dark:text-slate-100">
                   {formatPct(result.workerSocialSecurityPct)}
                 </p>
-                <p className="text-[11px] text-slate-500">{formatEur(result.workerSocialSecurityAnnual)}/año</p>
+                <p className="text-[11px] text-slate-600 dark:text-slate-400">
+                  {formatEur(result.workerSocialSecurityAnnual)}/año
+                  {result.solidarityContributionAnnual > 0 && ` (incl. ${formatEur(result.solidarityContributionAnnual)} solidaridad)`}
+                </p>
               </div>
             </div>
 
@@ -288,25 +291,32 @@ export const PayrollPage: React.FC = () => {
           </div>
 
           {/* Brackets breakdown */}
-          <div className="rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 p-5 space-y-3">
-            <h3 className="text-sm font-extrabold text-slate-900 dark:text-white">
+          <div className="rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 p-5 space-y-3 print-break-inside-avoid">
+            <h2 className="text-sm font-extrabold text-slate-900 dark:text-white">
               Cómo se reparte tu base liquidable ({formatEur(result.taxableBaseIrpf)}) por tramos de IRPF
-            </h3>
-            <div className="h-56 w-full">
+            </h2>
+            <div className="h-60 w-full">
               <ResponsiveContainer width="100%" height="100%">
                 <BarChart data={bracketChart} margin={{ top: 5, right: 15, left: 0, bottom: 5 }}>
-                  <CartesianGrid strokeDasharray="3 3" stroke="#cbd5e1" opacity={0.35} />
-                  <XAxis dataKey="tramo" tick={{ fontSize: 12 }} />
-                  <YAxis tickFormatter={(v) => `${Math.round(v / 1000)}k €`} tick={{ fontSize: 11 }} />
-                  <Tooltip formatter={(val: number) => formatEur(val)} />
+                  <CartesianGrid strokeDasharray="3 3" stroke={chartTheme.gridStroke} opacity={0.45} />
+                  <XAxis dataKey="tramo" tick={chartTheme.axisTick} />
+                  <YAxis tickFormatter={(v) => `${Math.round(v / 1000)}k €`} tick={chartTheme.axisTick} />
+                  <Tooltip
+                    cursor={chartTheme.barCursor}
+                    contentStyle={chartTheme.tooltipContentStyle}
+                    labelStyle={chartTheme.tooltipLabelStyle}
+                    itemStyle={chartTheme.tooltipItemStyle}
+                    formatter={(val: number) => formatEur(val)}
+                  />
+                  <Legend />
                   <Bar dataKey="Base en tramo" fill="#0f766e" radius={[6, 6, 0, 0]} />
                   <Bar dataKey="Impuesto en tramo" fill="#8b5cf6" radius={[6, 6, 0, 0]} />
                 </BarChart>
               </ResponsiveContainer>
             </div>
-            <div className="flex items-start gap-2 text-xs text-slate-500">
-              <Lightbulb className="w-4 h-4 text-amber-500 shrink-0 mt-0.5" />
-              <span>Cálculo orientativo con escala general media española (estatal + autonómica) y deducción del mínimo personal/familiar ({formatEur(result.personalFamilyMinimum)}).</span>
+            <div className="flex items-start gap-2 text-xs text-slate-600 dark:text-slate-400">
+              <Lightbulb className="w-4 h-4 text-amber-500 shrink-0 mt-0.5" aria-hidden="true" />
+              <span>Cálculo orientativo España 2026 (escala estatal + autonómica media). A la cuota de los tramos se le resta la deducción por mínimo personal/familiar ({formatEur(result.minimumTaxDeduction)}).</span>
             </div>
           </div>
         </div>

@@ -18,12 +18,20 @@ export function calculateMonthlyPayment(
 }
 
 /**
+ * Convierte una tasa anual efectiva (%) a tasa mensual equivalente.
+ */
+export function annualToEquivalentMonthlyRate(annualEffectivePct: number): number {
+  if (annualEffectivePct <= 0) return 0;
+  return Math.pow(1 + annualEffectivePct / 100, 1 / 12) - 1;
+}
+
+/**
  * Calcula la TAE (Tasa Anual Equivalente) real según la ecuación de equivalencia
  * de flujos (Circular 5/2012 del Banco de España):
  *   netPrincipal = sum_{k=1..n} cashflow_k / (1 + r_m)^k
  *   TAE = ((1 + r_m)^12 - 1) * 100
  *
- * Usa bisección robusta para garantizar convergencia en cualquier escenario.
+ * Usa bisección robusta con cota superior dinámica.
  */
 export function calculateEffectiveTAE(
   netPrincipalDelivered: number,
@@ -46,14 +54,13 @@ export function calculateEffectiveTAE(
   };
 
   let low = 0;
-  let high = 0.5; // 50% mensual (~12874% TAE) cota superior amplísima
+  let high = 0.5;
 
-  // Si incluso al 50% mensual el VPN sigue positivo, ampliamos
-  while (npv(high) > 0 && high < 5) {
+  for (let expand = 0; expand < 16 && npv(high) > 0 && high < 1000; expand++) {
     high *= 2;
   }
 
-  for (let iter = 0; iter < 80; iter++) {
+  for (let iter = 0; iter < 90; iter++) {
     const mid = (low + high) / 2;
     const val = npv(mid);
     if (Math.abs(val) < 1e-7) {

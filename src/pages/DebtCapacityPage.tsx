@@ -9,7 +9,8 @@ import {
 import { AlertTriangle, CheckCircle2, HeartPulse, ShieldCheck } from 'lucide-react';
 import { calculateDebtCapacity, DebtCapacityInput } from '../engines/debtCapacity';
 import { useApp } from '../store/AppContext';
-import { buildShareUrl, formatEur, getParamNumber, readShareParams } from '../utils/format';
+import { useChartTheme } from '../hooks/useChartTheme';
+import { formatEur, getParamNumber, readShareParams, shareSimulation } from '../utils/format';
 import { SimulatorHeader } from '../components/ui/SimulatorHeader';
 import { SmartSlider } from '../components/ui/SmartSlider';
 import { ConceptBadge } from '../components/ui/ConceptBadge';
@@ -26,21 +27,20 @@ const DEFAULTS: DebtCapacityInput = {
 
 export const DebtCapacityPage: React.FC = () => {
   const { showToast } = useApp();
+  const chartTheme = useChartTheme();
 
-  const initial = useMemo<DebtCapacityInput>(() => {
+  const [input, setInput] = useState<DebtCapacityInput>(() => {
     const sp = readShareParams('endeudamiento');
     if (!sp) return DEFAULTS;
     return {
-      monthlyNetIncome: getParamNumber(sp, 'inc', DEFAULTS.monthlyNetIncome),
-      fixedEssentials: getParamNumber(sp, 'fix', DEFAULTS.fixedEssentials),
-      existingDebtsMonthly: getParamNumber(sp, 'deb', DEFAULTS.existingDebtsMonthly),
-      currentSavings: getParamNumber(sp, 'sav', DEFAULTS.currentSavings),
-      referenceMortgageTinPct: getParamNumber(sp, 'tin', DEFAULTS.referenceMortgageTinPct),
-      referenceMortgageYears: getParamNumber(sp, 'yrs', DEFAULTS.referenceMortgageYears),
+      monthlyNetIncome: getParamNumber(sp, 'inc', DEFAULTS.monthlyNetIncome, 0, 100000),
+      fixedEssentials: getParamNumber(sp, 'fix', DEFAULTS.fixedEssentials, 0, 100000),
+      existingDebtsMonthly: getParamNumber(sp, 'deb', DEFAULTS.existingDebtsMonthly, 0, 50000),
+      currentSavings: getParamNumber(sp, 'sav', DEFAULTS.currentSavings, 0, 5000000),
+      referenceMortgageTinPct: getParamNumber(sp, 'tin', DEFAULTS.referenceMortgageTinPct, 0, 20),
+      referenceMortgageYears: getParamNumber(sp, 'yrs', DEFAULTS.referenceMortgageYears, 5, 40),
     };
-  }, []);
-
-  const [input, setInput] = useState<DebtCapacityInput>(initial);
+  });
   const [snapshot, setSnapshot] = useState<DebtCapacityInput | null>(null);
 
   const update = <K extends keyof DebtCapacityInput>(key: K, val: DebtCapacityInput[K]) => {
@@ -54,22 +54,19 @@ export const DebtCapacityPage: React.FC = () => {
 
   const result = useMemo(() => calculateDebtCapacity(input), [input]);
 
-  const handleShare = async () => {
-    const url = buildShareUrl('endeudamiento', {
-      inc: input.monthlyNetIncome,
-      fix: input.fixedEssentials,
-      deb: input.existingDebtsMonthly,
-      sav: input.currentSavings,
-      tin: input.referenceMortgageTinPct,
-      yrs: input.referenceMortgageYears,
-    });
-    try {
-      await navigator.clipboard.writeText(url);
-      showToast('Enlace copiado');
-    } catch {
-      window.history.replaceState({}, '', url);
-    }
-  };
+  const handleShare = () =>
+    shareSimulation(
+      'endeudamiento',
+      {
+        inc: input.monthlyNetIncome,
+        fix: input.fixedEssentials,
+        deb: input.existingDebtsMonthly,
+        sav: input.currentSavings,
+        tin: input.referenceMortgageTinPct,
+        yrs: input.referenceMortgageYears,
+      },
+      showToast
+    );
 
   const pie503020 = [
     { name: '50% Necesidades', value: Math.round(result.rule50Needs), color: '#0f766e' },
@@ -179,9 +176,9 @@ export const DebtCapacityPage: React.FC = () => {
                 </p>
                 <p className="text-4xl sm:text-5xl font-extrabold font-mono text-slate-900 dark:text-white mt-1">
                   {formatEur(result.availableNewQuotaSafe)}
-                  <span className="text-base font-sans font-semibold text-slate-500">/mes</span>
+                  <span className="text-base font-sans font-semibold text-slate-600 dark:text-slate-400">/mes</span>
                 </p>
-                <p className="text-xs text-slate-500 mt-1">
+                <p className="text-xs text-slate-600 dark:text-slate-400 mt-1">
                   Tope máximo (35%): <strong className="font-mono text-slate-800 dark:text-slate-200">{formatEur(result.availableNewQuotaMax)}/mes</strong>
                 </p>
               </div>
@@ -237,7 +234,12 @@ export const DebtCapacityPage: React.FC = () => {
                         <Cell key={entry.name} fill={entry.color} />
                       ))}
                     </Pie>
-                    <Tooltip formatter={(val: number) => `${formatEur(val)}/mes`} />
+                    <Tooltip
+                      contentStyle={chartTheme.tooltipContentStyle}
+                      labelStyle={chartTheme.tooltipLabelStyle}
+                      itemStyle={chartTheme.tooltipItemStyle}
+                      formatter={(val: number) => `${formatEur(val)}/mes`}
+                    />
                   </PieChart>
                 </ResponsiveContainer>
               </div>

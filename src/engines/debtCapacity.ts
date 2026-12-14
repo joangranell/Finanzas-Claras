@@ -1,7 +1,7 @@
 export interface DebtCapacityInput {
   monthlyNetIncome: number;
-  fixedEssentials: number; // Alquiler/comida/suministros sin contar nuevas cuotas
-  existingDebtsMonthly: number; // Cuotas de préstamos/tarjetas actuales
+  fixedEssentials: number;
+  existingDebtsMonthly: number;
   currentSavings: number;
   referenceMortgageTinPct: number;
   referenceMortgageYears: number;
@@ -11,13 +11,13 @@ export interface DebtCapacityResult {
   rule50Needs: number;
   rule30Wants: number;
   rule20Savings: number;
-  recommendedMaxTotalDebt: number; // 35% ingresos netos (criterio prudente Banco de España)
-  comfortableMaxTotalDebt: number; // 30% ingresos netos
-  availableNewQuotaSafe: number; // Capacidad libre hasta el 30%
-  availableNewQuotaMax: number; // Capacidad libre hasta el 35%
+  recommendedMaxTotalDebt: number;
+  comfortableMaxTotalDebt: number;
+  availableNewQuotaSafe: number;
+  availableNewQuotaMax: number;
   currentDebtRatioPct: number;
-  emergencyFundTargetMin: number; // 3 meses de gastos fijos
-  emergencyFundTargetIdeal: number; // 6 meses de gastos fijos
+  emergencyFundTargetMin: number;
+  emergencyFundTargetIdeal: number;
   emergencyFundMonthsCovered: number;
   healthStatus: 'healthy' | 'caution' | 'risk';
   estimatedMaxMortgageSafe: number;
@@ -41,24 +41,32 @@ export function calculateDebtCapacity(input: DebtCapacityInput): DebtCapacityRes
 
   const currentDebtRatioPct = income > 0 ? (existingDebts / income) * 100 : 0;
 
-  const monthlyCoreExpenses = Math.max(1, essentials + existingDebts);
+  const monthlyCoreExpenses = essentials + existingDebts;
   const emergencyFundTargetMin = monthlyCoreExpenses * 3;
   const emergencyFundTargetIdeal = monthlyCoreExpenses * 6;
-  const emergencyFundMonthsCovered = savings / monthlyCoreExpenses;
+  const emergencyFundMonthsCovered =
+    monthlyCoreExpenses > 0 ? savings / monthlyCoreExpenses : 0;
 
   let healthStatus: DebtCapacityResult['healthStatus'] = 'healthy';
-  if (currentDebtRatioPct > 35 || essentials + existingDebts > income * 0.85) {
+  if (income <= 0 || currentDebtRatioPct > 35 || essentials + existingDebts > income * 0.85) {
     healthStatus = 'risk';
-  } else if (currentDebtRatioPct > 25 || emergencyFundMonthsCovered < 3) {
+  } else if (currentDebtRatioPct > 25 || (monthlyCoreExpenses > 0 && emergencyFundMonthsCovered < 3)) {
     healthStatus = 'caution';
   }
 
   // Capital máximo aproximado que podrías pedir de hipoteca con cuota segura (30%)
-  const r = Math.max(0.01, input.referenceMortgageTinPct) / 100 / 12;
-  const n = Math.max(12, Math.round(input.referenceMortgageYears) * 12);
-  const factor = Math.pow(1 + r, n);
-  const estimatedMaxMortgageSafe =
-    availableNewQuotaSafe > 0 ? (availableNewQuotaSafe * (factor - 1)) / (r * factor) : 0;
+  const tin = Math.max(0, input.referenceMortgageTinPct);
+  const r = tin / 100 / 12;
+  const n = Math.min(480, Math.max(12, Math.round(input.referenceMortgageYears) * 12));
+  let estimatedMaxMortgageSafe = 0;
+  if (availableNewQuotaSafe > 0) {
+    if (r <= 0) {
+      estimatedMaxMortgageSafe = availableNewQuotaSafe * n;
+    } else {
+      const factor = Math.pow(1 + r, n);
+      estimatedMaxMortgageSafe = (availableNewQuotaSafe * (factor - 1)) / (r * factor);
+    }
+  }
 
   return {
     rule50Needs,

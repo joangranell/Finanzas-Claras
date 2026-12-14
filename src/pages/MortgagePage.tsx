@@ -28,13 +28,14 @@ import {
 } from '../engines/mortgage';
 import { useApp } from '../store/AppContext';
 import {
-  buildShareUrl,
   formatEur,
   formatPct,
   getParamNumber,
   getParamString,
   readShareParams,
+  shareSimulation,
 } from '../utils/format';
+import { useChartTheme } from '../hooks/useChartTheme';
 import { SimulatorHeader } from '../components/ui/SimulatorHeader';
 import { SmartSlider } from '../components/ui/SmartSlider';
 import { ConceptBadge } from '../components/ui/ConceptBadge';
@@ -59,30 +60,31 @@ const DEFAULTS: MortgageInput = {
 
 export const MortgagePage: React.FC = () => {
   const { addScenario, showToast } = useApp();
+  const chartTheme = useChartTheme();
 
-  const initial = useMemo<MortgageInput>(() => {
+  const [input, setInput] = useState<MortgageInput>(() => {
     const sp = readShareParams('hipoteca');
     if (!sp) return DEFAULTS;
     const t = getParamString(sp, 'type', DEFAULTS.type) as MortgageType;
     const pt = getParamString(sp, 'pt', DEFAULTS.propertyType) as PropertyType;
+    const reg = getParamString(sp, 'reg', DEFAULTS.regionId);
+    const validReg = SPAIN_REGIONS.some((r) => r.id === reg) ? reg : DEFAULTS.regionId;
     return {
-      propertyPrice: getParamNumber(sp, 'price', DEFAULTS.propertyPrice),
-      savings: getParamNumber(sp, 'sav', DEFAULTS.savings),
-      years: getParamNumber(sp, 'yrs', DEFAULTS.years),
+      propertyPrice: getParamNumber(sp, 'price', DEFAULTS.propertyPrice, 0, 5000000),
+      savings: getParamNumber(sp, 'sav', DEFAULTS.savings, 0, 5000000),
+      years: getParamNumber(sp, 'yrs', DEFAULTS.years, 1, 40),
       type: ['fixed', 'variable', 'mixed'].includes(t) ? t : 'fixed',
-      fixedTinPct: getParamNumber(sp, 'tin', DEFAULTS.fixedTinPct),
-      euriborPct: getParamNumber(sp, 'eur', DEFAULTS.euriborPct),
-      spreadPct: getParamNumber(sp, 'spr', DEFAULTS.spreadPct),
-      mixedFixedYears: getParamNumber(sp, 'mfy', DEFAULTS.mixedFixedYears),
+      fixedTinPct: getParamNumber(sp, 'tin', DEFAULTS.fixedTinPct, 0, 25),
+      euriborPct: getParamNumber(sp, 'eur', DEFAULTS.euriborPct, -2, 15),
+      spreadPct: getParamNumber(sp, 'spr', DEFAULTS.spreadPct, 0, 10),
+      mixedFixedYears: getParamNumber(sp, 'mfy', DEFAULTS.mixedFixedYears, 1, 35),
       propertyType: ['second_hand', 'new_build'].includes(pt) ? pt : 'second_hand',
-      regionId: getParamString(sp, 'reg', DEFAULTS.regionId),
-      openingFeePct: getParamNumber(sp, 'open', DEFAULTS.openingFeePct),
-      annualLinkedCosts: getParamNumber(sp, 'link', DEFAULTS.annualLinkedCosts),
-      monthlyNetIncome: getParamNumber(sp, 'inc', DEFAULTS.monthlyNetIncome),
+      regionId: validReg,
+      openingFeePct: getParamNumber(sp, 'open', DEFAULTS.openingFeePct, 0, 10),
+      annualLinkedCosts: getParamNumber(sp, 'link', DEFAULTS.annualLinkedCosts, 0, 10000),
+      monthlyNetIncome: getParamNumber(sp, 'inc', DEFAULTS.monthlyNetIncome, 0, 100000),
     };
-  }, []);
-
-  const [input, setInput] = useState<MortgageInput>(initial);
+  });
   const [showTable, setShowTable] = useState(false);
   const [compareModalOpen, setCompareModalOpen] = useState(false);
   const [snapshotBeforeWhatIf, setSnapshotBeforeWhatIf] = useState<MortgageInput | null>(null);
@@ -104,30 +106,26 @@ export const MortgagePage: React.FC = () => {
     setInput((prev) => fn(prev));
   };
 
-  const handleShare = async () => {
-    const url = buildShareUrl('hipoteca', {
-      price: input.propertyPrice,
-      sav: input.savings,
-      yrs: input.years,
-      type: input.type,
-      tin: input.fixedTinPct,
-      eur: input.euriborPct,
-      spr: input.spreadPct,
-      mfy: input.mixedFixedYears,
-      pt: input.propertyType,
-      reg: input.regionId,
-      open: input.openingFeePct,
-      link: input.annualLinkedCosts,
-      inc: input.monthlyNetIncome,
-    });
-    try {
-      await navigator.clipboard.writeText(url);
-      showToast('Enlace de simulación copiado al portapapeles');
-    } catch {
-      window.history.replaceState({}, '', url);
-      showToast('URL lista en la barra de direcciones');
-    }
-  };
+  const handleShare = () =>
+    shareSimulation(
+      'hipoteca',
+      {
+        price: input.propertyPrice,
+        sav: input.savings,
+        yrs: input.years,
+        type: input.type,
+        tin: input.fixedTinPct,
+        eur: input.euriborPct,
+        spr: input.spreadPct,
+        mfy: input.mixedFixedYears,
+        pt: input.propertyType,
+        reg: input.regionId,
+        open: input.openingFeePct,
+        link: input.annualLinkedCosts,
+        inc: input.monthlyNetIncome,
+      },
+      showToast
+    );
 
   const typeLabel =
     input.type === 'fixed'
@@ -299,17 +297,18 @@ export const MortgagePage: React.FC = () => {
                   <button
                     key={m.id}
                     type="button"
+                    aria-pressed={input.type === m.id}
                     onClick={() => update('type', m.id)}
                     className={`p-3 rounded-xl border text-left transition-all ${
                       input.type === m.id
-                        ? 'bg-teal-600 text-white border-teal-600 shadow-sm'
-                        : 'bg-slate-50 dark:bg-slate-950 border-slate-200 dark:border-slate-800 text-slate-700 dark:text-slate-200 hover:border-teal-500'
+                        ? 'bg-teal-700 text-white border-teal-700 shadow-sm'
+                        : 'bg-slate-50 dark:bg-slate-950 border-slate-200 dark:border-slate-800 text-slate-700 dark:text-slate-200 hover:border-teal-600'
                     }`}
                   >
                     <span className="block text-sm font-extrabold">{m.title}</span>
                     <span
                       className={`block text-[11px] ${
-                        input.type === m.id ? 'text-teal-100' : 'text-slate-500 dark:text-slate-400'
+                        input.type === m.id ? 'text-teal-50' : 'text-slate-600 dark:text-slate-400'
                       }`}
                     >
                       {m.desc}
@@ -340,7 +339,7 @@ export const MortgagePage: React.FC = () => {
               value={input.savings}
               onChange={(v) => update('savings', v)}
               min={10000}
-              max={300000}
+              max={Math.max(300000, Math.round(input.propertyPrice * 0.8))}
               step={2500}
               unit="€"
               glossaryId="ltv"
@@ -440,16 +439,17 @@ export const MortgagePage: React.FC = () => {
 
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
               <div>
-                <label className="block text-xs font-bold text-slate-600 dark:text-slate-300 mb-1.5">
+                <span className="block text-xs font-bold text-slate-600 dark:text-slate-300 mb-1.5">
                   Tipo de vivienda
-                </label>
+                </span>
                 <div className="grid grid-cols-2 gap-1.5">
                   <button
                     type="button"
+                    aria-pressed={input.propertyType === 'second_hand'}
                     onClick={() => update('propertyType', 'second_hand')}
                     className={`py-2 rounded-xl text-xs font-bold border ${
                       input.propertyType === 'second_hand'
-                        ? 'bg-teal-600 text-white border-teal-600'
+                        ? 'bg-teal-700 text-white border-teal-700'
                         : 'bg-slate-50 dark:bg-slate-950 border-slate-200 dark:border-slate-800'
                     }`}
                   >
@@ -457,10 +457,11 @@ export const MortgagePage: React.FC = () => {
                   </button>
                   <button
                     type="button"
+                    aria-pressed={input.propertyType === 'new_build'}
                     onClick={() => update('propertyType', 'new_build')}
                     className={`py-2 rounded-xl text-xs font-bold border ${
                       input.propertyType === 'new_build'
-                        ? 'bg-teal-600 text-white border-teal-600'
+                        ? 'bg-teal-700 text-white border-teal-700'
                         : 'bg-slate-50 dark:bg-slate-950 border-slate-200 dark:border-slate-800'
                     }`}
                   >
@@ -470,10 +471,14 @@ export const MortgagePage: React.FC = () => {
               </div>
 
               <div>
-                <label className="block text-xs font-bold text-slate-600 dark:text-slate-300 mb-1.5">
+                <label
+                  htmlFor="mortgage-region-select"
+                  className="block text-xs font-bold text-slate-600 dark:text-slate-300 mb-1.5"
+                >
                   Comunidad Autónoma
                 </label>
                 <select
+                  id="mortgage-region-select"
                   value={input.regionId}
                   onChange={(e) => update('regionId', e.target.value)}
                   className="w-full py-2 px-3 rounded-xl text-xs font-semibold bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 text-slate-800 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-teal-500"
@@ -534,7 +539,7 @@ export const MortgagePage: React.FC = () => {
                 </p>
                 <p className="text-4xl sm:text-5xl font-extrabold font-mono tabular-nums text-slate-900 dark:text-white mt-1">
                   {formatEur(result.initialMonthlyPayment)}
-                  <span className="text-base font-sans font-semibold text-slate-500">/mes</span>
+                  <span className="text-base font-sans font-semibold text-slate-600 dark:text-slate-400">/mes</span>
                 </p>
                 {input.type === 'mixed' && result.variablePhaseMonthlyPayment !== null && (
                   <p className="text-xs font-bold text-indigo-700 dark:text-indigo-300 mt-1">
@@ -583,8 +588,8 @@ export const MortgagePage: React.FC = () => {
                 <p className="font-mono font-extrabold text-slate-900 dark:text-white">{formatEur(result.loanAmount)}</p>
               </div>
               <div className="rounded-xl bg-slate-50 dark:bg-slate-800/60 p-3">
-                <p className="text-[11px] font-semibold text-slate-500 dark:text-slate-400">Intereses totales</p>
-                <p className="font-mono font-extrabold text-amber-600 dark:text-amber-400">{formatEur(result.totalInterest)}</p>
+                <p className="text-[11px] font-semibold text-slate-600 dark:text-slate-400">Intereses totales</p>
+                <p className="font-mono font-extrabold text-amber-700 dark:text-amber-400">{formatEur(result.totalInterest)}</p>
               </div>
               <div className="rounded-xl bg-slate-50 dark:bg-slate-800/60 p-3 col-span-2 sm:col-span-1">
                 <p className="text-[11px] font-semibold text-slate-500 dark:text-slate-400">Impuestos y gastos compra</p>
@@ -593,7 +598,10 @@ export const MortgagePage: React.FC = () => {
             </div>
 
             {(result.ltvPct > 80 || result.savingsShortfall > 0) && (
-              <div className="rounded-2xl bg-amber-50 dark:bg-amber-950/40 border border-amber-200 dark:border-amber-800 p-3.5 flex items-start gap-2.5 text-xs text-amber-950 dark:text-amber-200">
+              <div
+                role="alert"
+                className="rounded-2xl bg-amber-50 dark:bg-amber-950/40 border border-amber-200 dark:border-amber-800 p-3.5 flex items-start gap-2.5 text-xs text-amber-950 dark:text-amber-200"
+              >
                 <AlertTriangle className="w-4 h-4 shrink-0 mt-0.5 text-amber-600 dark:text-amber-400" />
                 <div>
                   {result.savingsShortfall > 0 ? (
@@ -648,7 +656,7 @@ export const MortgagePage: React.FC = () => {
                     }`}
                   >
                     <p className="font-bold text-slate-700 dark:text-slate-200">{sc.label}</p>
-                    <p className="text-[11px] text-slate-500">Euríbor al {formatPct(sc.newEuriborPct)}</p>
+                    <p className="text-[11px] text-slate-600 dark:text-slate-400">Euríbor al {formatPct(sc.newEuriborPct)}</p>
                     <p className="font-mono text-base font-extrabold text-slate-900 dark:text-white mt-1">
                       {formatEur(sc.newMonthlyPayment)}/mes
                     </p>
@@ -705,11 +713,15 @@ export const MortgagePage: React.FC = () => {
                   step={1}
                   unit="año"
                   hint={`Saldo al inicio del año ${earlyRepayment.atYear}: ${formatEur(earlyRepayment.remainingBalanceAtYear)}`}
-                  presets={[
-                    { label: 'Año 2', value: 2 },
-                    { label: 'Año 5', value: Math.min(5, Math.max(1, input.years - 1)) },
-                    { label: 'Año 10', value: Math.min(10, Math.max(1, input.years - 1)) },
-                  ]}
+                  presets={Array.from(
+                    new Map(
+                      [
+                        { label: 'Año 2', value: Math.min(2, Math.max(1, input.years - 1)) },
+                        { label: 'Año 5', value: Math.min(5, Math.max(1, input.years - 1)) },
+                        { label: 'Año 10', value: Math.min(10, Math.max(1, input.years - 1)) },
+                      ].map((p) => [p.value, { label: `Año ${p.value}`, value: p.value }])
+                    ).values()
+                  )}
                 />
               </div>
 
@@ -752,13 +764,13 @@ export const MortgagePage: React.FC = () => {
         </div>
       </div>
 
-      <div className="rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 p-6 space-y-4">
+      <div className="rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 p-6 space-y-4 print-break-inside-avoid">
         <div className="flex items-center justify-between flex-wrap gap-2">
           <div>
             <h2 className="text-base font-extrabold text-slate-900 dark:text-white">
               Evolución anual: Capital amortizado vs Intereses pagados
             </h2>
-            <p className="text-xs text-slate-500 dark:text-slate-400">
+            <p className="text-xs text-slate-600 dark:text-slate-400">
               Observa el efecto del sistema francés: los primeros años pagas más intereses y con el tiempo se invierte.
             </p>
           </div>
@@ -768,10 +780,15 @@ export const MortgagePage: React.FC = () => {
         <div className="h-72 w-full">
           <ResponsiveContainer width="100%" height="100%">
             <AreaChart data={chartData} margin={{ top: 10, right: 15, left: 5, bottom: 0 }}>
-              <CartesianGrid strokeDasharray="3 3" stroke="#cbd5e1" opacity={0.35} />
-              <XAxis dataKey="year" tick={{ fontSize: 11 }} interval="preserveStartEnd" />
-              <YAxis tickFormatter={(v) => `${Math.round(v / 1000)}k €`} tick={{ fontSize: 11 }} />
-              <Tooltip formatter={(val: number) => formatEur(val)} />
+              <CartesianGrid strokeDasharray="3 3" stroke={chartTheme.gridStroke} opacity={0.45} />
+              <XAxis dataKey="year" tick={chartTheme.axisTick} interval="preserveStartEnd" />
+              <YAxis tickFormatter={(v) => `${Math.round(v / 1000)}k €`} tick={chartTheme.axisTick} />
+              <Tooltip
+                contentStyle={chartTheme.tooltipContentStyle}
+                labelStyle={chartTheme.tooltipLabelStyle}
+                itemStyle={chartTheme.tooltipItemStyle}
+                formatter={(val: number) => formatEur(val)}
+              />
               <Legend />
               <Area type="monotone" dataKey="Capital" stackId="1" stroke="#0f766e" fill="#14b8a6" fillOpacity={0.7} />
               <Area type="monotone" dataKey="Intereses" stackId="1" stroke="#d97706" fill="#f59e0b" fillOpacity={0.65} />
@@ -783,6 +800,7 @@ export const MortgagePage: React.FC = () => {
       <div className="rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 overflow-hidden">
         <button
           type="button"
+          aria-expanded={showTable}
           onClick={() => setShowTable((s) => !s)}
           className="w-full px-6 py-4 flex items-center justify-between text-left hover:bg-slate-50 dark:hover:bg-slate-800/50 transition-colors"
         >
@@ -790,24 +808,24 @@ export const MortgagePage: React.FC = () => {
             <h2 className="text-sm font-extrabold text-slate-900 dark:text-white">
               Cuadro de amortización anual completo ({result.yearlySchedule.length} años)
             </h2>
-            <p className="text-xs text-slate-500 dark:text-slate-400">
+            <p className="text-xs text-slate-600 dark:text-slate-400">
               Despliega para ver cuánto reduces de deuda y cuánto pagas en intereses cada año.
             </p>
           </div>
-          {showTable ? <ChevronUp className="w-5 h-5 text-slate-500" /> : <ChevronDown className="w-5 h-5 text-slate-500" />}
+          {showTable ? <ChevronUp className="w-5 h-5 text-slate-600 dark:text-slate-400" aria-hidden="true" /> : <ChevronDown className="w-5 h-5 text-slate-600 dark:text-slate-400" aria-hidden="true" />}
         </button>
 
         {showTable && (
-          <div className="overflow-x-auto border-t border-slate-200 dark:border-slate-800">
+          <div className="overflow-x-auto border-t border-slate-200 dark:border-slate-800 print-expand">
             <table className="w-full text-xs sm:text-sm text-left border-collapse">
               <thead>
-                <tr className="bg-slate-50 dark:bg-slate-950/70 text-slate-500 dark:text-slate-400">
-                  <th className="p-3 font-bold">Año</th>
-                  <th className="p-3 font-bold">TIN aplicado</th>
-                  <th className="p-3 font-bold">Cuota mes</th>
-                  <th className="p-3 font-bold">Capital año</th>
-                  <th className="p-3 font-bold">Intereses año</th>
-                  <th className="p-3 font-bold">Deuda pendiente</th>
+                <tr className="bg-slate-50 dark:bg-slate-950/70 text-slate-600 dark:text-slate-400">
+                  <th scope="col" className="p-3 font-bold">Año</th>
+                  <th scope="col" className="p-3 font-bold">TIN aplicado</th>
+                  <th scope="col" className="p-3 font-bold">Cuota mes</th>
+                  <th scope="col" className="p-3 font-bold">Capital año</th>
+                  <th scope="col" className="p-3 font-bold">Intereses año</th>
+                  <th scope="col" className="p-3 font-bold">Deuda pendiente</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-100 dark:divide-slate-800 font-mono tabular-nums">
@@ -816,8 +834,8 @@ export const MortgagePage: React.FC = () => {
                     <td className="p-3 font-bold text-slate-700 dark:text-slate-200">Año {row.year}</td>
                     <td className="p-3">{formatPct(row.tinAppliedPct)}</td>
                     <td className="p-3">{formatEur(row.monthlyPayment)}</td>
-                    <td className="p-3 text-teal-700 dark:text-teal-400">{formatEur(row.annualPrincipal)}</td>
-                    <td className="p-3 text-amber-600 dark:text-amber-400">{formatEur(row.annualInterest)}</td>
+                    <td className="p-3 text-teal-800 dark:text-teal-400">{formatEur(row.annualPrincipal)}</td>
+                    <td className="p-3 text-amber-700 dark:text-amber-400">{formatEur(row.annualInterest)}</td>
                     <td className="p-3 font-semibold">{formatEur(row.endingBalance)}</td>
                   </tr>
                 ))}

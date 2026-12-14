@@ -1,0 +1,33 @@
+<!doctype html>
+<html lang="es">
+  <head>
+    <meta charset="UTF-8" />
+    <title>Redirigiendo · Finanzas Claras</title>
+    <script>
+      (function () {
+        var valid = [
+          'hipoteca',
+          'prestamo',
+          'finiquito',
+          'compuesto',
+          'alquilar-comprar',
+          'nomina',
+          'endeudamiento',
+          'amortizar-invertir',
+          'subrogacion',
+          'comparar',
+          'glosario'
+        ];
+        var parts = window.location.pathname.replace(/\/+$/, '').split('/');
+        var last = parts[parts.length - 1];
+        var base = '/Finanzas-Claras/';
+        if (valid.indexOf(last) !== -1) {
+          window.location.replace(base + '?sim=' + encodeURIComponent(last));
+        } else {
+          window.location.replace(base);
+        }
+      })();
+    </script>
+  </head>
+  <body></body>
+</html>

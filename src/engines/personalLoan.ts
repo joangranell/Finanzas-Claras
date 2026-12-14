@@ -26,8 +26,8 @@ export interface PersonalLoanResult {
   totalFeesAndInsurance: number;
   totalInterest: number;
   totalPaid: number;
-  surchargeEur: number; // Intereses + comisiones + seguros
-  surchargePct: number; // % extra pagado sobre el capital solicitado
+  surchargeEur: number;
+  surchargePct: number;
   effortRatioPct: number;
   shorterTermComparison: {
     shorterMonths: number;
@@ -39,8 +39,25 @@ export interface PersonalLoanResult {
 
 export function calculatePersonalLoan(input: PersonalLoanInput): PersonalLoanResult {
   const amount = Math.max(0, input.amount);
-  const months = Math.max(1, Math.round(input.months));
+  const months = Math.min(360, Math.max(1, Math.round(input.months)));
   const tinPct = Math.max(0, input.tinPct);
+
+  if (amount <= 0) {
+    return {
+      monthlyPayment: 0,
+      taePct: 0,
+      tinPct,
+      openingFeeEur: 0,
+      totalFeesAndInsurance: 0,
+      totalInterest: 0,
+      totalPaid: 0,
+      surchargeEur: 0,
+      surchargePct: 0,
+      effortRatioPct: 0,
+      shorterTermComparison: null,
+      schedule: [],
+    };
+  }
 
   const monthlyPayment = calculateMonthlyPayment(amount, tinPct, months);
   const openingFeeEur = amount * (Math.max(0, input.openingFeePct) / 100);
@@ -79,7 +96,7 @@ export function calculatePersonalLoan(input: PersonalLoanInput): PersonalLoanRes
   const totalFeesAndInsurance = upfrontFees + totalInsuranceEur;
   const surchargeEur = totalInterest + totalFeesAndInsurance;
   const totalPaid = amount + surchargeEur;
-  const surchargePct = amount > 0 ? (surchargeEur / amount) * 100 : 0;
+  const surchargePct = (surchargeEur / amount) * 100;
   const effortRatioPct =
     input.monthlyNetIncome > 0 ? (monthlyPayment / input.monthlyNetIncome) * 100 : 0;
 

@@ -16,12 +16,13 @@ import {
 import { calculatePersonalLoan, PersonalLoanInput } from '../engines/personalLoan';
 import { useApp } from '../store/AppContext';
 import {
-  buildShareUrl,
   formatEur,
   formatPct,
   getParamNumber,
   readShareParams,
+  shareSimulation,
 } from '../utils/format';
+import { useChartTheme } from '../hooks/useChartTheme';
 import { SimulatorHeader } from '../components/ui/SimulatorHeader';
 import { SmartSlider } from '../components/ui/SmartSlider';
 import { ConceptBadge } from '../components/ui/ConceptBadge';
@@ -39,30 +40,29 @@ const DEFAULTS: PersonalLoanInput = {
 };
 
 const PURPOSES = [
-  { id: 'coche', label: '🚗 Coche', amount: 18000, months: 72, tinPct: 6.9 },
-  { id: 'reforma', label: '🛠️ Reforma hogar', amount: 25000, months: 84, tinPct: 5.9 },
-  { id: 'estudios', label: '🎓 Máster / Estudios', amount: 10000, months: 48, tinPct: 5.2 },
+  { id: 'coche', label: '🚗 Coche', amount: 18000, months: 72, tinPct: 6.9, openingFeePct: 1.5 },
+  { id: 'reforma', label: '🛠️ Reforma hogar', amount: 25000, months: 84, tinPct: 5.9, openingFeePct: 1.0 },
+  { id: 'estudios', label: '🎓 Máster / Estudios', amount: 10000, months: 48, tinPct: 5.2, openingFeePct: 0 },
   { id: 'cero', label: '⚠️ Trampa 0% TIN + comisión', amount: 6000, months: 24, tinPct: 0, openingFeePct: 4.5 },
 ];
 
 export const LoanPage: React.FC = () => {
   const { addScenario, showToast } = useApp();
+  const chartTheme = useChartTheme();
 
-  const initial = useMemo<PersonalLoanInput>(() => {
+  const [input, setInput] = useState<PersonalLoanInput>(() => {
     const sp = readShareParams('prestamo');
     if (!sp) return DEFAULTS;
     return {
-      amount: getParamNumber(sp, 'amt', DEFAULTS.amount),
-      months: getParamNumber(sp, 'm', DEFAULTS.months),
-      tinPct: getParamNumber(sp, 'tin', DEFAULTS.tinPct),
-      openingFeePct: getParamNumber(sp, 'open', DEFAULTS.openingFeePct),
-      studyFeeEur: getParamNumber(sp, 'study', DEFAULTS.studyFeeEur),
-      annualInsuranceEur: getParamNumber(sp, 'ins', DEFAULTS.annualInsuranceEur),
-      monthlyNetIncome: getParamNumber(sp, 'inc', DEFAULTS.monthlyNetIncome),
+      amount: getParamNumber(sp, 'amt', DEFAULTS.amount, 0, 500000),
+      months: getParamNumber(sp, 'm', DEFAULTS.months, 1, 360),
+      tinPct: getParamNumber(sp, 'tin', DEFAULTS.tinPct, 0, 40),
+      openingFeePct: getParamNumber(sp, 'open', DEFAULTS.openingFeePct, 0, 20),
+      studyFeeEur: getParamNumber(sp, 'study', DEFAULTS.studyFeeEur, 0, 5000),
+      annualInsuranceEur: getParamNumber(sp, 'ins', DEFAULTS.annualInsuranceEur, 0, 5000),
+      monthlyNetIncome: getParamNumber(sp, 'inc', DEFAULTS.monthlyNetIncome, 0, 100000),
     };
-  }, []);
-
-  const [input, setInput] = useState<PersonalLoanInput>(initial);
+  });
   const [showTable, setShowTable] = useState(false);
   const [compareModalOpen, setCompareModalOpen] = useState(false);
   const [snapshotBeforeWhatIf, setSnapshotBeforeWhatIf] = useState<PersonalLoanInput | null>(null);
@@ -78,24 +78,20 @@ export const LoanPage: React.FC = () => {
     setInput((prev) => fn(prev));
   };
 
-  const handleShare = async () => {
-    const url = buildShareUrl('prestamo', {
-      amt: input.amount,
-      m: input.months,
-      tin: input.tinPct,
-      open: input.openingFeePct,
-      study: input.studyFeeEur,
-      ins: input.annualInsuranceEur,
-      inc: input.monthlyNetIncome,
-    });
-    try {
-      await navigator.clipboard.writeText(url);
-      showToast('Enlace del préstamo copiado al portapapeles');
-    } catch {
-      window.history.replaceState({}, '', url);
-      showToast('URL actualizada para compartir');
-    }
-  };
+  const handleShare = () =>
+    shareSimulation(
+      'prestamo',
+      {
+        amt: input.amount,
+        m: input.months,
+        tin: input.tinPct,
+        open: input.openingFeePct,
+        study: input.studyFeeEur,
+        ins: input.annualInsuranceEur,
+        inc: input.monthlyNetIncome,
+      },
+      showToast
+    );
 
   const defaultCompareName = `Préstamo ${formatEur(input.amount)} · TAE ${formatPct(result.taePct)}`;
 
@@ -237,7 +233,7 @@ export const LoanPage: React.FC = () => {
                         amount: p.amount,
                         months: p.months,
                         tinPct: p.tinPct,
-                        openingFeePct: p.openingFeePct ?? prev.openingFeePct,
+                        openingFeePct: p.openingFeePct,
                       }))
                     }
                     className="px-3 py-1.5 rounded-xl text-xs font-bold bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 hover:border-teal-500 hover:text-teal-700 dark:hover:text-teal-300 transition-colors"
@@ -363,7 +359,7 @@ export const LoanPage: React.FC = () => {
                 </p>
                 <p className="text-4xl sm:text-5xl font-extrabold font-mono tabular-nums text-slate-900 dark:text-white mt-1">
                   {formatEur(result.monthlyPayment, 2)}
-                  <span className="text-base font-sans font-semibold text-slate-500">/mes</span>
+                  <span className="text-base font-sans font-semibold text-slate-600 dark:text-slate-400">/mes</span>
                 </p>
               </div>
               <span className={`px-3 py-1 rounded-full text-xs font-extrabold ${effortTone.cls}`}>
@@ -375,13 +371,13 @@ export const LoanPage: React.FC = () => {
             <div className="grid grid-cols-2 gap-3">
               <div className="rounded-2xl bg-white dark:bg-slate-950/70 border border-slate-200 dark:border-slate-800 p-3.5">
                 <div className="flex items-center justify-between">
-                  <span className="text-xs font-bold text-slate-500">TIN (interés base)</span>
+                  <span className="text-xs font-bold text-slate-600 dark:text-slate-400">TIN (interés base)</span>
                   <ConceptBadge glossaryId="tin" label="?" compact />
                 </div>
                 <p className="text-xl font-extrabold font-mono text-slate-900 dark:text-white mt-1">
                   {formatPct(result.tinPct)}
                 </p>
-                <p className="text-[11px] text-slate-500">No incluye comisiones</p>
+                <p className="text-[11px] text-slate-600 dark:text-slate-400">No incluye comisiones</p>
               </div>
 
               <div className="rounded-2xl bg-indigo-50 dark:bg-indigo-950/50 border border-indigo-200 dark:border-indigo-800 p-3.5">
@@ -402,21 +398,21 @@ export const LoanPage: React.FC = () => {
               </div>
             </div>
 
-            <div className="grid grid-cols-3 gap-2.5">
+            <div className="grid grid-cols-2 sm:grid-cols-3 gap-2.5">
               <div className="rounded-xl bg-slate-50 dark:bg-slate-800/70 p-3">
-                <p className="text-[11px] text-slate-500">Intereses</p>
-                <p className="font-mono font-extrabold text-amber-600 dark:text-amber-400">
+                <p className="text-[11px] text-slate-600 dark:text-slate-400">Intereses</p>
+                <p className="font-mono font-extrabold text-amber-700 dark:text-amber-400">
                   {formatEur(result.totalInterest)}
                 </p>
               </div>
               <div className="rounded-xl bg-slate-50 dark:bg-slate-800/70 p-3">
-                <p className="text-[11px] text-slate-500">Comisiones/seg.</p>
-                <p className="font-mono font-extrabold text-indigo-600 dark:text-indigo-400">
+                <p className="text-[11px] text-slate-600 dark:text-slate-400">Comisiones/seg.</p>
+                <p className="font-mono font-extrabold text-indigo-700 dark:text-indigo-400">
                   {formatEur(result.totalFeesAndInsurance)}
                 </p>
               </div>
-              <div className="rounded-xl bg-slate-50 dark:bg-slate-800/70 p-3">
-                <p className="text-[11px] text-slate-500">Total a pagar</p>
+              <div className="rounded-xl bg-slate-50 dark:bg-slate-800/70 p-3 col-span-2 sm:col-span-1">
+                <p className="text-[11px] text-slate-600 dark:text-slate-400">Total a pagar</p>
                 <p className="font-mono font-extrabold text-slate-900 dark:text-white">
                   {formatEur(result.totalPaid)}
                 </p>
@@ -482,7 +478,12 @@ export const LoanPage: React.FC = () => {
                       <Cell key={entry.name} fill={entry.color} />
                     ))}
                   </Pie>
-                  <Tooltip formatter={(val: number) => formatEur(val)} />
+                  <Tooltip
+                    contentStyle={chartTheme.tooltipContentStyle}
+                    labelStyle={chartTheme.tooltipLabelStyle}
+                    itemStyle={chartTheme.tooltipItemStyle}
+                    formatter={(val: number) => formatEur(val)}
+                  />
                 </PieChart>
               </ResponsiveContainer>
             </div>
@@ -502,6 +503,7 @@ export const LoanPage: React.FC = () => {
       <div className="rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 overflow-hidden">
         <button
           type="button"
+          aria-expanded={showTable}
           onClick={() => setShowTable((s) => !s)}
           className="w-full px-6 py-4 flex items-center justify-between text-left hover:bg-slate-50 dark:hover:bg-slate-800/50"
         >
@@ -509,21 +511,21 @@ export const LoanPage: React.FC = () => {
             <h2 className="text-sm font-extrabold text-slate-900 dark:text-white">
               Tabla de amortización mes a mes ({result.schedule.length} cuotas)
             </h2>
-            <p className="text-xs text-slate-500">Consulta cuánto capital amortizas y cuánto pagas de intereses en cada cuota.</p>
+            <p className="text-xs text-slate-600 dark:text-slate-400">Consulta cuánto capital amortizas y cuánto pagas de intereses en cada cuota.</p>
           </div>
-          {showTable ? <ChevronUp className="w-5 h-5 text-slate-500" /> : <ChevronDown className="w-5 h-5 text-slate-500" />}
+          {showTable ? <ChevronUp className="w-5 h-5 text-slate-600 dark:text-slate-400" aria-hidden="true" /> : <ChevronDown className="w-5 h-5 text-slate-600 dark:text-slate-400" aria-hidden="true" />}
         </button>
 
         {showTable && (
-          <div className="overflow-x-auto max-h-96 border-t border-slate-200 dark:border-slate-800">
+          <div className="overflow-x-auto max-h-96 print-expand border-t border-slate-200 dark:border-slate-800">
             <table className="w-full text-xs sm:text-sm text-left border-collapse">
               <thead className="sticky top-0 bg-slate-50 dark:bg-slate-950">
-                <tr className="text-slate-500 dark:text-slate-400">
-                  <th className="p-3 font-bold">Mes</th>
-                  <th className="p-3 font-bold">Cuota</th>
-                  <th className="p-3 font-bold">Capital</th>
-                  <th className="p-3 font-bold">Intereses</th>
-                  <th className="p-3 font-bold">Pendiente</th>
+                <tr className="text-slate-600 dark:text-slate-400">
+                  <th scope="col" className="p-3 font-bold">Mes</th>
+                  <th scope="col" className="p-3 font-bold">Cuota</th>
+                  <th scope="col" className="p-3 font-bold">Capital</th>
+                  <th scope="col" className="p-3 font-bold">Intereses</th>
+                  <th scope="col" className="p-3 font-bold">Pendiente</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-100 dark:divide-slate-800 font-mono tabular-nums">
@@ -531,8 +533,8 @@ export const LoanPage: React.FC = () => {
                   <tr key={row.month}>
                     <td className="p-3 font-bold">Mes {row.month}</td>
                     <td className="p-3">{formatEur(row.payment, 2)}</td>
-                    <td className="p-3 text-teal-700 dark:text-teal-400">{formatEur(row.principal, 2)}</td>
-                    <td className="p-3 text-amber-600 dark:text-amber-400">{formatEur(row.interest, 2)}</td>
+                    <td className="p-3 text-teal-800 dark:text-teal-400">{formatEur(row.principal, 2)}</td>
+                    <td className="p-3 text-amber-700 dark:text-amber-400">{formatEur(row.interest, 2)}</td>
                     <td className="p-3">{formatEur(row.endingBalance, 2)}</td>
                   </tr>
                 ))}

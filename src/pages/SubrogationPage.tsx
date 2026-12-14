@@ -2,7 +2,7 @@ import React, { useMemo, useState } from 'react';
 import { ArrowRightLeft, CheckCircle2, Lightbulb, XCircle } from 'lucide-react';
 import { calculateSubrogation, SubrogationInput } from '../engines/subrogation';
 import { useApp } from '../store/AppContext';
-import { buildShareUrl, formatEur, getParamNumber, readShareParams } from '../utils/format';
+import { formatEur, getParamNumber, readShareParams, shareSimulation } from '../utils/format';
 import { SimulatorHeader } from '../components/ui/SimulatorHeader';
 import { SmartSlider } from '../components/ui/SmartSlider';
 import { ConceptBadge } from '../components/ui/ConceptBadge';
@@ -22,22 +22,20 @@ const DEFAULTS: SubrogationInput = {
 export const SubrogationPage: React.FC = () => {
   const { showToast } = useApp();
 
-  const initial = useMemo<SubrogationInput>(() => {
+  const [input, setInput] = useState<SubrogationInput>(() => {
     const sp = readShareParams('subrogacion');
     if (!sp) return DEFAULTS;
     return {
-      remainingPrincipal: getParamNumber(sp, 'p', DEFAULTS.remainingPrincipal),
-      remainingYears: getParamNumber(sp, 'y', DEFAULTS.remainingYears),
-      currentTinPct: getParamNumber(sp, 'ct', DEFAULTS.currentTinPct),
-      newTinPct: getParamNumber(sp, 'nt', DEFAULTS.newTinPct),
-      earlyCancellationFeePct: getParamNumber(sp, 'fee', DEFAULTS.earlyCancellationFeePct),
-      appraisalAndAdminCostsEur: getParamNumber(sp, 'adm', DEFAULTS.appraisalAndAdminCostsEur),
-      currentAnnualLinkedEur: getParamNumber(sp, 'cl', DEFAULTS.currentAnnualLinkedEur),
-      newAnnualLinkedEur: getParamNumber(sp, 'nl', DEFAULTS.newAnnualLinkedEur),
+      remainingPrincipal: getParamNumber(sp, 'p', DEFAULTS.remainingPrincipal, 0, 5000000),
+      remainingYears: getParamNumber(sp, 'y', DEFAULTS.remainingYears, 1, 40),
+      currentTinPct: getParamNumber(sp, 'ct', DEFAULTS.currentTinPct, 0, 20),
+      newTinPct: getParamNumber(sp, 'nt', DEFAULTS.newTinPct, 0, 20),
+      earlyCancellationFeePct: getParamNumber(sp, 'fee', DEFAULTS.earlyCancellationFeePct, 0, 10),
+      appraisalAndAdminCostsEur: getParamNumber(sp, 'adm', DEFAULTS.appraisalAndAdminCostsEur, 0, 20000),
+      currentAnnualLinkedEur: getParamNumber(sp, 'cl', DEFAULTS.currentAnnualLinkedEur, 0, 10000),
+      newAnnualLinkedEur: getParamNumber(sp, 'nl', DEFAULTS.newAnnualLinkedEur, 0, 10000),
     };
-  }, []);
-
-  const [input, setInput] = useState<SubrogationInput>(initial);
+  });
   const [snapshot, setSnapshot] = useState<SubrogationInput | null>(null);
 
   const update = <K extends keyof SubrogationInput>(key: K, val: SubrogationInput[K]) => {
@@ -51,24 +49,21 @@ export const SubrogationPage: React.FC = () => {
 
   const result = useMemo(() => calculateSubrogation(input), [input]);
 
-  const handleShare = async () => {
-    const url = buildShareUrl('subrogacion', {
-      p: input.remainingPrincipal,
-      y: input.remainingYears,
-      ct: input.currentTinPct,
-      nt: input.newTinPct,
-      fee: input.earlyCancellationFeePct,
-      adm: input.appraisalAndAdminCostsEur,
-      cl: input.currentAnnualLinkedEur,
-      nl: input.newAnnualLinkedEur,
-    });
-    try {
-      await navigator.clipboard.writeText(url);
-      showToast('Enlace copiado');
-    } catch {
-      window.history.replaceState({}, '', url);
-    }
-  };
+  const handleShare = () =>
+    shareSimulation(
+      'subrogacion',
+      {
+        p: input.remainingPrincipal,
+        y: input.remainingYears,
+        ct: input.currentTinPct,
+        nt: input.newTinPct,
+        fee: input.earlyCancellationFeePct,
+        adm: input.appraisalAndAdminCostsEur,
+        cl: input.currentAnnualLinkedEur,
+        nl: input.newAnnualLinkedEur,
+      },
+      showToast
+    );
 
   return (
     <div className="space-y-6">
@@ -152,23 +147,23 @@ export const SubrogationPage: React.FC = () => {
 
             <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
               <div className="rounded-xl bg-white dark:bg-slate-950/70 border border-slate-200 dark:border-slate-800 p-3.5">
-                <p className="text-[11px] text-slate-500">Tu cuota actual</p>
+                <p className="text-[11px] text-slate-600 dark:text-slate-400">Tu cuota actual</p>
                 <p className="text-lg font-extrabold font-mono text-slate-900 dark:text-white">
                   {formatEur(result.currentMonthlyPayment)}/mes
                 </p>
               </div>
               <div className="rounded-xl bg-white dark:bg-slate-950/70 border border-slate-200 dark:border-slate-800 p-3.5">
-                <p className="text-[11px] text-slate-500">Nueva cuota estimada</p>
-                <p className="text-lg font-extrabold font-mono text-teal-700 dark:text-teal-300">
+                <p className="text-[11px] text-slate-600 dark:text-slate-400">Nueva cuota estimada</p>
+                <p className="text-lg font-extrabold font-mono text-teal-800 dark:text-teal-300">
                   {formatEur(result.newMonthlyPayment)}/mes
                 </p>
-                <p className="text-[11px] text-slate-500">
+                <p className="text-[11px] text-slate-600 dark:text-slate-400">
                   {result.monthlyQuotaDiff >= 0 ? 'Baja' : 'Sube'} {formatEur(Math.abs(result.monthlyQuotaDiff))}/mes
                 </p>
               </div>
               <div className="rounded-xl bg-white dark:bg-slate-950/70 border border-slate-200 dark:border-slate-800 p-3.5">
-                <p className="text-[11px] text-slate-500">Coste inicial del cambio</p>
-                <p className="text-lg font-extrabold font-mono text-amber-600 dark:text-amber-400">
+                <p className="text-[11px] text-slate-600 dark:text-slate-400">Coste inicial del cambio</p>
+                <p className="text-lg font-extrabold font-mono text-amber-700 dark:text-amber-400">
                   {formatEur(result.switchingCostsTotal)}
                 </p>
               </div>
@@ -186,9 +181,9 @@ export const SubrogationPage: React.FC = () => {
               </p>
             </div>
 
-            <div className="flex items-center justify-between pt-2">
-              <span className="inline-flex items-center gap-1.5 text-xs text-slate-500">
-                <ArrowRightLeft className="w-4 h-4" />
+            <div className="flex items-center justify-between flex-wrap gap-2 pt-2">
+              <span className="inline-flex items-center gap-1.5 text-xs text-slate-600 dark:text-slate-400">
+                <ArrowRightLeft className="w-4 h-4 shrink-0" aria-hidden="true" />
                 Recuerda pedir siempre una contraoferta (novación) a tu banco actual antes de irte.
               </span>
               <ConceptBadge glossaryId="subrogacion" compact />

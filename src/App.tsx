@@ -1,6 +1,7 @@
 import React, { Suspense, lazy } from 'react';
 import { AppProvider, useApp } from './store/AppContext';
 import { Layout } from './components/layout/Layout';
+import { RouteErrorBoundary } from './components/ui/RouteErrorBoundary';
 import { HomePage } from './pages/HomePage';
 
 const MortgagePage = lazy(() =>
@@ -38,51 +39,58 @@ const GlossaryPage = lazy(() =>
 );
 
 const PageLoader: React.FC = () => (
-  <div className="py-20 flex flex-col items-center justify-center gap-3 text-slate-500 dark:text-slate-400">
-    <div className="w-8 h-8 rounded-full border-3 border-teal-600 border-t-transparent animate-spin" />
+  <div className="py-20 flex flex-col items-center justify-center gap-3 text-slate-600 dark:text-slate-400">
+    <div className="w-8 h-8 rounded-full border-3 border-teal-700 dark:border-teal-400 border-t-transparent animate-spin" />
     <span className="text-xs font-semibold">Cargando simulador...</span>
   </div>
 );
 
 const RouterView: React.FC = () => {
-  const { route } = useApp();
+  const { route, search } = useApp();
+  const routeKey = `${route}:${search}`;
 
-  switch (route) {
-    case 'hipoteca':
-      return <MortgagePage />;
-    case 'prestamo':
-      return <LoanPage />;
-    case 'finiquito':
-      return <SeverancePage />;
-    case 'compuesto':
-      return <CompoundPage />;
-    case 'alquilar-comprar':
-      return <RentVsBuyPage />;
-    case 'nomina':
-      return <PayrollPage />;
-    case 'endeudamiento':
-      return <DebtCapacityPage />;
-    case 'amortizar-invertir':
-      return <AmortizeVsInvestPage />;
-    case 'subrogacion':
-      return <SubrogationPage />;
-    case 'comparar':
-      return <ComparePage />;
-    case 'glosario':
-      return <GlossaryPage />;
-    case 'home':
-    default:
-      return <HomePage />;
-  }
+  const renderPage = () => {
+    switch (route) {
+      case 'hipoteca':
+        return <MortgagePage key={routeKey} />;
+      case 'prestamo':
+        return <LoanPage key={routeKey} />;
+      case 'finiquito':
+        return <SeverancePage key={routeKey} />;
+      case 'compuesto':
+        return <CompoundPage key={routeKey} />;
+      case 'alquilar-comprar':
+        return <RentVsBuyPage key={routeKey} />;
+      case 'nomina':
+        return <PayrollPage key={routeKey} />;
+      case 'endeudamiento':
+        return <DebtCapacityPage key={routeKey} />;
+      case 'amortizar-invertir':
+        return <AmortizeVsInvestPage key={routeKey} />;
+      case 'subrogacion':
+        return <SubrogationPage key={routeKey} />;
+      case 'comparar':
+        return <ComparePage key={routeKey} />;
+      case 'glosario':
+        return <GlossaryPage key={routeKey} />;
+      case 'home':
+      default:
+        return <HomePage />;
+    }
+  };
+
+  return (
+    <RouteErrorBoundary resetKey={routeKey}>
+      <Suspense fallback={<PageLoader />}>{renderPage()}</Suspense>
+    </RouteErrorBoundary>
+  );
 };
 
 export const App: React.FC = () => {
   return (
     <AppProvider>
       <Layout>
-        <Suspense fallback={<PageLoader />}>
-          <RouterView />
-        </Suspense>
+        <RouterView />
       </Layout>
     </AppProvider>
   );

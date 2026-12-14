@@ -1,6 +1,7 @@
 import React from 'react';
 import { ArrowLeft, Printer, Scale, Share2 } from 'lucide-react';
 import { useApp } from '../../store/AppContext';
+import { trackEvent } from '../../utils/analytics';
 
 interface SimulatorHeaderProps {
   badge: string;
@@ -17,7 +18,12 @@ export const SimulatorHeader: React.FC<SimulatorHeaderProps> = ({
   onShare,
   onAddCompare,
 }) => {
-  const { navigate } = useApp();
+  const { navigate, route } = useApp();
+
+  const handlePrint = () => {
+    trackEvent('export_pdf', { simulator: route });
+    window.print();
+  };
 
   return (
     <div className="mb-7 space-y-4">
@@ -25,9 +31,9 @@ export const SimulatorHeader: React.FC<SimulatorHeaderProps> = ({
         <button
           type="button"
           onClick={() => navigate('home')}
-          className="inline-flex items-center gap-1.5 text-xs font-bold text-slate-500 dark:text-slate-400 hover:text-teal-700 dark:hover:text-teal-300 transition-colors"
+          className="inline-flex items-center gap-1.5 text-xs font-bold text-slate-600 dark:text-slate-400 hover:text-teal-800 dark:hover:text-teal-300 transition-colors"
         >
-          <ArrowLeft className="w-3.5 h-3.5" />
+          <ArrowLeft className="w-3.5 h-3.5" aria-hidden="true" />
           Volver a todos los simuladores
         </button>
 
@@ -36,27 +42,27 @@ export const SimulatorHeader: React.FC<SimulatorHeaderProps> = ({
             <button
               type="button"
               onClick={onShare}
-              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 text-xs font-bold text-slate-700 dark:text-slate-200 hover:border-teal-500 hover:text-teal-700 dark:hover:text-teal-300 transition-colors"
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 text-xs font-bold text-slate-700 dark:text-slate-200 hover:border-teal-600 hover:text-teal-800 dark:hover:text-teal-300 transition-colors"
             >
-              <Share2 className="w-3.5 h-3.5" />
+              <Share2 className="w-3.5 h-3.5" aria-hidden="true" />
               Compartir enlace
             </button>
           )}
           <button
             type="button"
-            onClick={() => window.print()}
-            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 text-xs font-bold text-slate-700 dark:text-slate-200 hover:border-teal-500 hover:text-teal-700 dark:hover:text-teal-300 transition-colors"
+            onClick={handlePrint}
+            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 text-xs font-bold text-slate-700 dark:text-slate-200 hover:border-teal-600 hover:text-teal-800 dark:hover:text-teal-300 transition-colors"
           >
-            <Printer className="w-3.5 h-3.5" />
+            <Printer className="w-3.5 h-3.5" aria-hidden="true" />
             Exportar PDF
           </button>
           {onAddCompare && (
             <button
               type="button"
               onClick={onAddCompare}
-              className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl bg-teal-600 hover:bg-teal-700 text-white text-xs font-bold shadow-xs transition-colors"
+              className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl bg-teal-700 hover:bg-teal-800 text-white text-xs font-bold shadow-xs transition-colors"
             >
-              <Scale className="w-3.5 h-3.5" />
+              <Scale className="w-3.5 h-3.5" aria-hidden="true" />
               + Añadir para comparar
             </button>
           )}
@@ -64,7 +70,7 @@ export const SimulatorHeader: React.FC<SimulatorHeaderProps> = ({
       </div>
 
       <div>
-        <span className="inline-block text-[11px] font-extrabold uppercase tracking-widest text-teal-700 dark:text-teal-400 bg-teal-50 dark:bg-teal-950/60 border border-teal-200/80 dark:border-teal-800 px-2.5 py-0.5 rounded-full mb-2">
+        <span className="inline-block text-[11px] font-extrabold uppercase tracking-widest text-teal-800 dark:text-teal-300 bg-teal-50 dark:bg-teal-950/60 border border-teal-200/80 dark:border-teal-800 px-2.5 py-0.5 rounded-full mb-2">
           {badge}
         </span>
         <h1 className="text-2xl sm:text-3xl font-extrabold tracking-tight text-slate-900 dark:text-white">

@@ -1,9 +1,10 @@
 import React, { useMemo, useState } from 'react';
 import {
   Area,
-  AreaChart,
   CartesianGrid,
+  ComposedChart,
   Legend,
+  Line,
   ResponsiveContainer,
   Tooltip,
   XAxis,
@@ -12,12 +13,13 @@ import {
 import { Lightbulb, Scale, Sparkles } from 'lucide-react';
 import { calculateCompound, CompoundInput } from '../engines/compound';
 import { useApp } from '../store/AppContext';
+import { useChartTheme } from '../hooks/useChartTheme';
 import {
-  buildShareUrl,
   formatEur,
   formatPct,
   getParamNumber,
   readShareParams,
+  shareSimulation,
 } from '../utils/format';
 import { SimulatorHeader } from '../components/ui/SimulatorHeader';
 import { SmartSlider } from '../components/ui/SmartSlider';
@@ -35,20 +37,19 @@ const DEFAULTS: CompoundInput = {
 
 export const CompoundPage: React.FC = () => {
   const { addScenario, showToast } = useApp();
+  const chartTheme = useChartTheme();
 
-  const initial = useMemo<CompoundInput>(() => {
+  const [input, setInput] = useState<CompoundInput>(() => {
     const sp = readShareParams('compuesto');
     if (!sp) return DEFAULTS;
     return {
-      initialAmount: getParamNumber(sp, 'init', DEFAULTS.initialAmount),
-      monthlyContribution: getParamNumber(sp, 'mon', DEFAULTS.monthlyContribution),
-      annualReturnPct: getParamNumber(sp, 'ret', DEFAULTS.annualReturnPct),
-      years: getParamNumber(sp, 'yrs', DEFAULTS.years),
-      annualInflationPct: getParamNumber(sp, 'inf', DEFAULTS.annualInflationPct),
+      initialAmount: getParamNumber(sp, 'init', DEFAULTS.initialAmount, 0, 5000000),
+      monthlyContribution: getParamNumber(sp, 'mon', DEFAULTS.monthlyContribution, 0, 50000),
+      annualReturnPct: getParamNumber(sp, 'ret', DEFAULTS.annualReturnPct, 0, 30),
+      years: getParamNumber(sp, 'yrs', DEFAULTS.years, 1, 50),
+      annualInflationPct: getParamNumber(sp, 'inf', DEFAULTS.annualInflationPct, 0, 15),
     };
-  }, []);
-
-  const [input, setInput] = useState<CompoundInput>(initial);
+  });
   const [compareOpen, setCompareOpen] = useState(false);
   const [snapshot, setSnapshot] = useState<CompoundInput | null>(null);
 
@@ -63,21 +64,18 @@ export const CompoundPage: React.FC = () => {
 
   const result = useMemo(() => calculateCompound(input), [input]);
 
-  const handleShare = async () => {
-    const url = buildShareUrl('compuesto', {
-      init: input.initialAmount,
-      mon: input.monthlyContribution,
-      ret: input.annualReturnPct,
-      yrs: input.years,
-      inf: input.annualInflationPct,
-    });
-    try {
-      await navigator.clipboard.writeText(url);
-      showToast('Enlace copiado al portapapeles');
-    } catch {
-      window.history.replaceState({}, '', url);
-    }
-  };
+  const handleShare = () =>
+    shareSimulation(
+      'compuesto',
+      {
+        init: input.initialAmount,
+        mon: input.monthlyContribution,
+        ret: input.annualReturnPct,
+        yrs: input.years,
+        inf: input.annualInflationPct,
+      },
+      showToast
+    );
 
   const chartData = result.yearlySchedule.map((r) => ({
     year: `Año ${r.year}`,
@@ -222,7 +220,7 @@ export const CompoundPage: React.FC = () => {
 
             <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
               <div className="rounded-xl bg-slate-50 dark:bg-slate-800/70 p-3.5">
-                <p className="text-[11px] text-slate-500">Dinero aportado por ti</p>
+                <p className="text-[11px] text-slate-600 dark:text-slate-400">Dinero aportado por ti</p>
                 <p className="text-lg font-extrabold font-mono text-slate-900 dark:text-white">
                   {formatEur(result.totalContributed)}
                 </p>
@@ -269,21 +267,27 @@ export const CompoundPage: React.FC = () => {
             </button>
           </div>
 
-          <div className="rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 p-5">
-            <h3 className="text-sm font-extrabold text-slate-900 dark:text-white mb-3">
-              Crecimiento del capital: lo aportado vs intereses generados
-            </h3>
+          <div className="rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 p-5 print-break-inside-avoid">
+            <h2 className="text-sm font-extrabold text-slate-900 dark:text-white mb-3">
+              Crecimiento del capital: aportado, intereses y valor real (descontando inflación)
+            </h2>
             <div className="h-72 w-full">
               <ResponsiveContainer width="100%" height="100%">
-                <AreaChart data={chartData} margin={{ top: 10, right: 15, left: 5, bottom: 0 }}>
-                  <CartesianGrid strokeDasharray="3 3" stroke="#cbd5e1" opacity={0.35} />
-                  <XAxis dataKey="year" tick={{ fontSize: 11 }} interval="preserveStartEnd" />
-                  <YAxis tickFormatter={(v) => `${Math.round(v / 1000)}k €`} tick={{ fontSize: 11 }} />
-                  <Tooltip formatter={(val: number) => formatEur(val)} />
+                <ComposedChart data={chartData} margin={{ top: 10, right: 15, left: 5, bottom: 0 }}>
+                  <CartesianGrid strokeDasharray="3 3" stroke={chartTheme.gridStroke} opacity={0.45} />
+                  <XAxis dataKey="year" tick={chartTheme.axisTick} interval="preserveStartEnd" />
+                  <YAxis tickFormatter={(v) => `${Math.round(v / 1000)}k €`} tick={chartTheme.axisTick} />
+                  <Tooltip
+                    contentStyle={chartTheme.tooltipContentStyle}
+                    labelStyle={chartTheme.tooltipLabelStyle}
+                    itemStyle={chartTheme.tooltipItemStyle}
+                    formatter={(val: number) => formatEur(val)}
+                  />
                   <Legend />
                   <Area type="monotone" dataKey="Aportado por ti" stackId="1" stroke="#0f766e" fill="#0f766e" fillOpacity={0.65} />
-                  <Area type="monotone" dataKey="Interés compuesto" stackId="1" stroke="#10b981" fill="#34d399" fillOpacity={0.75} />
-                </AreaChart>
+                  <Area type="monotone" dataKey="Interés compuesto" stackId="1" stroke="#10b981" fill="#34d399" fillOpacity={0.7} />
+                  <Line type="monotone" dataKey="Valor real (hoy)" stroke="#6366f1" strokeWidth={2.5} strokeDasharray="5 4" dot={false} />
+                </ComposedChart>
               </ResponsiveContainer>
             </div>
           </div>

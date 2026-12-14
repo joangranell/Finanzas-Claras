@@ -3,15 +3,17 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="referrer" content="no-referrer" />
     <title>Finanzas Claras · Simuladores Financieros Educativos</title>
     <meta
       name="description"
       content="Simuladores financieros y laborales interactivos para España: hipotecas (fija, variable y mixta), préstamo personal con TAE real, finiquitos, nómina, interés compuesto y comparador de bancos."
     />
     <meta name="theme-color" content="#0f766e" />
+    <link rel="canonical" href="https://joangranell.github.io/Finanzas-Claras/" />
     <link rel="icon" type="image/svg+xml" href="./favicon.svg" />
 
-    <!-- Open Graph / LinkedIn / WhatsApp -->
+    <!-- Open Graph / LinkedIn / WhatsApp / X -->
     <meta property="og:type" content="website" />
     <meta property="og:locale" content="es_ES" />
     <meta property="og:site_name" content="Finanzas Claras" />
@@ -21,12 +23,46 @@
       content="Entiende tus hipotecas, préstamos, finiquitos, nómina y ahorros antes de firmar nada. 9 simuladores interactivos con explicaciones claras de TIN/TAE y comparador de bancos."
     />
     <meta property="og:url" content="https://joangranell.github.io/Finanzas-Claras/" />
+    <meta property="og:image" content="https://joangranell.github.io/Finanzas-Claras/og-image.png" />
+    <meta property="og:image:type" content="image/png" />
+    <meta property="og:image:width" content="1200" />
+    <meta property="og:image:height" content="630" />
+    <meta property="og:image:alt" content="Finanzas Claras — Simuladores financieros y laborales interactivos para España" />
+
     <meta name="twitter:card" content="summary_large_image" />
     <meta name="twitter:title" content="Finanzas Claras · Simuladores Financieros Educativos" />
     <meta
       name="twitter:description"
       content="9 simuladores financieros y laborales educativos para España con comparador multi-escenario y glosario interactivo."
     />
+    <meta name="twitter:image" content="https://joangranell.github.io/Finanzas-Claras/og-image.png" />
+
+    <script type="application/ld+json">
+      {
+        "@context": "https://schema.org",
+        "@type": "WebApplication",
+        "name": "Finanzas Claras",
+        "url": "https://joangranell.github.io/Finanzas-Claras/",
+        "applicationCategory": "FinanceApplication",
+        "operatingSystem": "Web",
+        "inLanguage": "es-ES",
+        "isAccessibleForFree": true,
+        "description": "Simuladores financieros y laborales educativos para España: hipotecas, préstamos personales con TAE real, finiquitos, nómina, interés compuesto y comparador de bancos."
+      }
+    </script>
+
+    <!-- Prevención de destello blanco (FOUC) en modo oscuro antes del primer paint -->
+    <script>
+      (function () {
+        try {
+          var saved = localStorage.getItem('finanzas_claras_theme_v1');
+          var isDark =
+            saved === 'dark' ||
+            (saved !== 'light' && window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches);
+          if (isDark) document.documentElement.classList.add('dark');
+        } catch (e) {}
+      })();
+    </script>
 
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
@@ -34,33 +70,6 @@
       href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;500;600;700&display=swap"
       rel="stylesheet"
     />
-
-    <!-- Google Analytics 4 + Consent Mode v2 (RGPD España) -->
-    <script>
-      window.dataLayer = window.dataLayer || [];
-      function gtag() {
-        dataLayer.push(arguments);
-      }
-      var savedConsent = null;
-      try {
-        savedConsent = localStorage.getItem('finanzas_claras_cookie_consent_v1');
-      } catch (e) {}
-
-      gtag('consent', 'default', {
-        ad_storage: 'denied',
-        ad_user_data: 'denied',
-        ad_personalization: 'denied',
-        analytics_storage: savedConsent === 'granted' ? 'granted' : 'denied',
-      });
-    </script>
-    <script async src="https://www.googletagmanager.com/gtag/js?id=G-DH687518FM"></script>
-    <script>
-      gtag('js', new Date());
-      // send_page_view: false porque el enrutador SPA envía cada simulador con su título y ruta virtual
-      gtag('config', 'G-DH687518FM', {
-        send_page_view: false,
-      });
-    </script>
   </head>
   <body class="bg-slate-50 text-slate-900 dark:bg-slate-950 dark:text-slate-100 antialiased selection:bg-teal-200 selection:text-teal-950 dark:selection:bg-teal-800 dark:selection:text-teal-50">
     <div id="root"></div>

@@ -9,10 +9,11 @@ import {
   XAxis,
   YAxis,
 } from 'recharts';
-import { Award, Lightbulb } from 'lucide-react';
+import { Award, ChevronDown, ChevronUp, Lightbulb } from 'lucide-react';
 import { calculateRentVsBuy, RentVsBuyInput } from '../engines/rentVsBuy';
 import { useApp } from '../store/AppContext';
-import { buildShareUrl, formatEur, getParamNumber, readShareParams } from '../utils/format';
+import { useChartTheme } from '../hooks/useChartTheme';
+import { formatEur, getParamNumber, readShareParams, shareSimulation } from '../utils/format';
 import { SimulatorHeader } from '../components/ui/SimulatorHeader';
 import { SmartSlider } from '../components/ui/SmartSlider';
 import { ConceptBadge } from '../components/ui/ConceptBadge';
@@ -34,26 +35,26 @@ const DEFAULTS: RentVsBuyInput = {
 
 export const RentVsBuyPage: React.FC = () => {
   const { showToast } = useApp();
+  const chartTheme = useChartTheme();
+  const [showAdvanced, setShowAdvanced] = useState(false);
 
-  const initial = useMemo<RentVsBuyInput>(() => {
+  const [input, setInput] = useState<RentVsBuyInput>(() => {
     const sp = readShareParams('alquilar-comprar');
     if (!sp) return DEFAULTS;
     return {
-      propertyPrice: getParamNumber(sp, 'p', DEFAULTS.propertyPrice),
-      initialSavings: getParamNumber(sp, 's', DEFAULTS.initialSavings),
-      buyingTaxesAndCostsPct: getParamNumber(sp, 'tax', DEFAULTS.buyingTaxesAndCostsPct),
-      mortgageTinPct: getParamNumber(sp, 'tin', DEFAULTS.mortgageTinPct),
-      mortgageYears: getParamNumber(sp, 'my', DEFAULTS.mortgageYears),
-      annualMaintenanceAndIbiPct: getParamNumber(sp, 'mnt', DEFAULTS.annualMaintenanceAndIbiPct),
-      annualHomeAppreciationPct: getParamNumber(sp, 'app', DEFAULTS.annualHomeAppreciationPct),
-      monthlyRent: getParamNumber(sp, 'r', DEFAULTS.monthlyRent),
-      annualRentIncreasePct: getParamNumber(sp, 'ri', DEFAULTS.annualRentIncreasePct),
-      investmentReturnPct: getParamNumber(sp, 'inv', DEFAULTS.investmentReturnPct),
-      horizonYears: getParamNumber(sp, 'h', DEFAULTS.horizonYears),
+      propertyPrice: getParamNumber(sp, 'p', DEFAULTS.propertyPrice, 0, 5000000),
+      initialSavings: getParamNumber(sp, 's', DEFAULTS.initialSavings, 0, 5000000),
+      buyingTaxesAndCostsPct: getParamNumber(sp, 'tax', DEFAULTS.buyingTaxesAndCostsPct, 0, 20),
+      mortgageTinPct: getParamNumber(sp, 'tin', DEFAULTS.mortgageTinPct, 0, 20),
+      mortgageYears: getParamNumber(sp, 'my', DEFAULTS.mortgageYears, 5, 40),
+      annualMaintenanceAndIbiPct: getParamNumber(sp, 'mnt', DEFAULTS.annualMaintenanceAndIbiPct, 0, 5),
+      annualHomeAppreciationPct: getParamNumber(sp, 'app', DEFAULTS.annualHomeAppreciationPct, -5, 15),
+      monthlyRent: getParamNumber(sp, 'r', DEFAULTS.monthlyRent, 0, 20000),
+      annualRentIncreasePct: getParamNumber(sp, 'ri', DEFAULTS.annualRentIncreasePct, 0, 15),
+      investmentReturnPct: getParamNumber(sp, 'inv', DEFAULTS.investmentReturnPct, 0, 25),
+      horizonYears: getParamNumber(sp, 'h', DEFAULTS.horizonYears, 1, 40),
     };
-  }, []);
-
-  const [input, setInput] = useState<RentVsBuyInput>(initial);
+  });
   const [snapshot, setSnapshot] = useState<RentVsBuyInput | null>(null);
 
   const update = <K extends keyof RentVsBuyInput>(key: K, val: RentVsBuyInput[K]) => {
@@ -67,27 +68,24 @@ export const RentVsBuyPage: React.FC = () => {
 
   const result = useMemo(() => calculateRentVsBuy(input), [input]);
 
-  const handleShare = async () => {
-    const url = buildShareUrl('alquilar-comprar', {
-      p: input.propertyPrice,
-      s: input.initialSavings,
-      tax: input.buyingTaxesAndCostsPct,
-      tin: input.mortgageTinPct,
-      my: input.mortgageYears,
-      mnt: input.annualMaintenanceAndIbiPct,
-      app: input.annualHomeAppreciationPct,
-      r: input.monthlyRent,
-      ri: input.annualRentIncreasePct,
-      inv: input.investmentReturnPct,
-      h: input.horizonYears,
-    });
-    try {
-      await navigator.clipboard.writeText(url);
-      showToast('Enlace copiado al portapapeles');
-    } catch {
-      window.history.replaceState({}, '', url);
-    }
-  };
+  const handleShare = () =>
+    shareSimulation(
+      'alquilar-comprar',
+      {
+        p: input.propertyPrice,
+        s: input.initialSavings,
+        tax: input.buyingTaxesAndCostsPct,
+        tin: input.mortgageTinPct,
+        my: input.mortgageYears,
+        mnt: input.annualMaintenanceAndIbiPct,
+        app: input.annualHomeAppreciationPct,
+        r: input.monthlyRent,
+        ri: input.annualRentIncreasePct,
+        inv: input.investmentReturnPct,
+        h: input.horizonYears,
+      },
+      showToast
+    );
 
   const chartData = result.yearlyComparison.map((r) => ({
     year: `Año ${r.year}`,
@@ -145,6 +143,23 @@ export const RentVsBuyPage: React.FC = () => {
             <SmartSlider label="TIN hipoteca" value={input.mortgageTinPct} onChange={(v) => update('mortgageTinPct', v)} min={1.5} max={6.5} step={0.1} unit="%" glossaryId="tin" />
             <SmartSlider label="Impuestos y gastos de compra" value={input.buyingTaxesAndCostsPct} onChange={(v) => update('buyingTaxesAndCostsPct', v)} min={6} max={13} step={0.5} unit="%" glossaryId="gastos-compra" />
             <SmartSlider label="Revalorización anual vivienda" value={input.annualHomeAppreciationPct} onChange={(v) => update('annualHomeAppreciationPct', v)} min={0} max={6} step={0.25} unit="%" />
+
+            <button
+              type="button"
+              aria-expanded={showAdvanced}
+              onClick={() => setShowAdvanced((s) => !s)}
+              className="no-print w-full flex items-center justify-between pt-2 border-t border-slate-100 dark:border-slate-800 text-xs font-bold text-slate-600 dark:text-slate-400 hover:text-teal-700 dark:hover:text-teal-300"
+            >
+              <span>Parámetros avanzados (plazo {input.mortgageYears}a · IBI/mant. {input.annualMaintenanceAndIbiPct}%)</span>
+              {showAdvanced ? <ChevronUp className="w-4 h-4" /> : <ChevronDown className="w-4 h-4" />}
+            </button>
+
+            {showAdvanced && (
+              <div className="space-y-4 pt-2">
+                <SmartSlider label="Plazo de la hipoteca" value={input.mortgageYears} onChange={(v) => update('mortgageYears', v)} min={10} max={35} step={1} unit="años" />
+                <SmartSlider label="IBI, comunidad y mantenimiento anual" value={input.annualMaintenanceAndIbiPct} onChange={(v) => update('annualMaintenanceAndIbiPct', v)} min={0} max={3} step={0.1} unit="%" />
+              </div>
+            )}
           </div>
 
           <div className="rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 p-5 space-y-4">
@@ -182,19 +197,19 @@ export const RentVsBuyPage: React.FC = () => {
 
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
               <div className={`rounded-2xl p-4 border ${result.winner === 'buy' ? 'bg-emerald-50/70 dark:bg-emerald-950/30 border-emerald-300 dark:border-emerald-800' : 'bg-white dark:bg-slate-950/60 border-slate-200 dark:border-slate-800'}`}>
-                <p className="text-xs font-bold text-slate-500">Patrimonio neto comprando</p>
+                <p className="text-xs font-bold text-slate-600 dark:text-slate-400">Patrimonio neto comprando</p>
                 <p className="text-2xl font-extrabold font-mono text-slate-900 dark:text-white mt-1">
                   {formatEur(result.buyNetWorthAtHorizon)}
                 </p>
-                <p className="text-[11px] text-slate-500">Valor vivienda (−3% venta) menos hipoteca restante</p>
+                <p className="text-[11px] text-slate-600 dark:text-slate-400">Valor vivienda (−3% venta) menos hipoteca + ahorro invertido</p>
               </div>
 
               <div className={`rounded-2xl p-4 border ${result.winner === 'rent' ? 'bg-emerald-50/70 dark:bg-emerald-950/30 border-emerald-300 dark:border-emerald-800' : 'bg-white dark:bg-slate-950/60 border-slate-200 dark:border-slate-800'}`}>
-                <p className="text-xs font-bold text-slate-500">Patrimonio alquilando + invirtiendo</p>
+                <p className="text-xs font-bold text-slate-600 dark:text-slate-400">Patrimonio alquilando + invirtiendo</p>
                 <p className="text-2xl font-extrabold font-mono text-slate-900 dark:text-white mt-1">
                   {formatEur(result.rentNetWorthAtHorizon)}
                 </p>
-                <p className="text-[11px] text-slate-500">Entrada invertida + diferencia mensual reinvertida</p>
+                <p className="text-[11px] text-slate-600 dark:text-slate-400">Cartera neta tras aplicar IRPF del ahorro España (19%–30%)</p>
               </div>
             </div>
 
@@ -218,10 +233,15 @@ export const RentVsBuyPage: React.FC = () => {
             <div className="h-72 w-full">
               <ResponsiveContainer width="100%" height="100%">
                 <LineChart data={chartData} margin={{ top: 10, right: 15, left: 5, bottom: 0 }}>
-                  <CartesianGrid strokeDasharray="3 3" stroke="#cbd5e1" opacity={0.35} />
-                  <XAxis dataKey="year" tick={{ fontSize: 11 }} />
-                  <YAxis tickFormatter={(v) => `${Math.round(v / 1000)}k €`} tick={{ fontSize: 11 }} />
-                  <Tooltip formatter={(val: number) => formatEur(val)} />
+                  <CartesianGrid strokeDasharray="3 3" stroke={chartTheme.gridStroke} opacity={0.45} />
+                  <XAxis dataKey="year" tick={chartTheme.axisTick} />
+                  <YAxis tickFormatter={(v) => `${Math.round(v / 1000)}k €`} tick={chartTheme.axisTick} />
+                  <Tooltip
+                    contentStyle={chartTheme.tooltipContentStyle}
+                    labelStyle={chartTheme.tooltipLabelStyle}
+                    itemStyle={chartTheme.tooltipItemStyle}
+                    formatter={(val: number) => formatEur(val)}
+                  />
                   <Legend />
                   <Line type="monotone" dataKey="Patrimonio Comprando" stroke="#0f766e" strokeWidth={3} dot={false} />
                   <Line type="monotone" dataKey="Patrimonio Alquilando + Invirtiendo" stroke="#6366f1" strokeWidth={3} dot={false} />

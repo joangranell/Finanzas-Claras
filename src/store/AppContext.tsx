@@ -1,4 +1,4 @@
-import React, { createContext, useContext, useEffect, useState } from 'react';
+import React, { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react';
 import { trackEvent, trackPageView } from '../utils/analytics';
 
 export type RouteId =
@@ -28,12 +28,9 @@ export interface SavedScenario {
     label: string;
     value: number;
     formatted: string;
-    /** 'lower' = menor es mejor (ej. TAE, intereses), 'higher' = mayor es mejor (ej. neto, saldo) */
     better: 'lower' | 'higher' | 'neutral';
-    /** Clave del glosario opcional para explicar el concepto en el comparador */
     glossaryId?: string;
   }[];
-  /** Métricas clave para la gráfica comparativa */
   chartValues: {
     primaryLabel: string;
     primaryValue: number;
@@ -43,8 +40,14 @@ export interface SavedScenario {
   highlightNote: string;
 }
 
+interface ToastState {
+  id: number;
+  text: string;
+}
+
 interface AppContextValue {
   route: RouteId;
+  search: string;
   navigate: (to: RouteId, glossaryFocusId?: string) => void;
   glossaryFocusId: string | null;
   clearGlossaryFocus: () => void;
@@ -52,6 +55,11 @@ interface AppContextValue {
   toggleDarkMode: () => void;
   scenarios: SavedScenario[];
   addScenario: (scenario: Omit<SavedScenario, 'id' | 'createdAt'>) => void;
+  addScenariosBatch: (
+    items: Omit<SavedScenario, 'id' | 'createdAt'>[],
+    toastText?: string,
+    analyticsEvent?: string
+  ) => void;
   removeScenario: (id: string) => void;
   clearScenariosByCategory: (category?: ComparisonCategory) => void;
   toastMessage: string | null;
@@ -78,6 +86,30 @@ const VALID_ROUTES: RouteId[] = [
   'glosario',
 ];
 
+const VALID_CATEGORIES: ComparisonCategory[] = [
+  'hipoteca',
+  'prestamo',
+  'finiquito',
+  'compuesto',
+  'nomina',
+];
+
+function isValidScenario(item: unknown): item is SavedScenario {
+  if (!item || typeof item !== 'object') return false;
+  const s = item as Partial<SavedScenario>;
+  return (
+    typeof s.id === 'string' &&
+    typeof s.name === 'string' &&
+    typeof s.category === 'string' &&
+    VALID_CATEGORIES.includes(s.category as ComparisonCategory) &&
+    Array.isArray(s.metrics) &&
+    s.metrics.length > 0 &&
+    Boolean(s.chartValues) &&
+    typeof s.chartValues?.primaryLabel === 'string' &&
+    typeof s.chartValues?.secondaryLabel === 'string'
+  );
+}
+
 function getInitialRoute(): RouteId {
   const sp = new URLSearchParams(window.location.search);
   const sim = sp.get('sim') as RouteId | null;
@@ -87,8 +119,9 @@ function getInitialRoute(): RouteId {
 
 export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
   const [route, setRoute] = useState<RouteId>(getInitialRoute);
+  const [search, setSearch] = useState<string>(() => window.location.search);
   const [glossaryFocusId, setGlossaryFocusId] = useState<string | null>(null);
-  const [toastMessage, setToastMessage] = useState<string | null>(null);
+  const [toast, setToast] = useState<ToastState | null>(null);
 
   const [darkMode, setDarkMode] = useState<boolean>(() => {
     try {
@@ -106,7 +139,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       const raw = localStorage.getItem(STORAGE_SCENARIOS_KEY);
       if (!raw) return [];
       const parsed = JSON.parse(raw);
-      return Array.isArray(parsed) ? parsed : [];
+      return Array.isArray(parsed) ? parsed.filter(isValidScenario) : [];
     } catch {
       return [];
     }
@@ -126,6 +159,24 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     }
   }, [darkMode]);
 
+  // Quitar temporalmente .dark al imprimir/exportar PDF para garantizar texto oscuro sobre papel blanco
+  useEffect(() => {
+    let wasDark = false;
+    const onBeforePrint = () => {
+      wasDark = document.documentElement.classList.contains('dark');
+      if (wasDark) document.documentElement.classList.remove('dark');
+    };
+    const onAfterPrint = () => {
+      if (wasDark) document.documentElement.classList.add('dark');
+    };
+    window.addEventListener('beforeprint', onBeforePrint);
+    window.addEventListener('afterprint', onAfterPrint);
+    return () => {
+      window.removeEventListener('beforeprint', onBeforePrint);
+      window.removeEventListener('afterprint', onAfterPrint);
+    };
+  }, []);
+
   useEffect(() => {
     try {
       localStorage.setItem(STORAGE_SCENARIOS_KEY, JSON.stringify(scenarios));
@@ -141,22 +192,23 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   useEffect(() => {
     const onPopState = () => {
       setRoute(getInitialRoute());
+      setSearch(window.location.search);
     };
     window.addEventListener('popstate', onPopState);
     return () => window.removeEventListener('popstate', onPopState);
   }, []);
 
-  const showToast = (msg: string) => {
-    setToastMessage(msg);
-  };
+  const showToast = useCallback((text: string) => {
+    setToast({ id: Date.now() + Math.random(), text });
+  }, []);
 
   useEffect(() => {
-    if (!toastMessage) return;
-    const t = setTimeout(() => setToastMessage(null), 3200);
+    if (!toast) return;
+    const t = setTimeout(() => setToast(null), 3200);
     return () => clearTimeout(t);
-  }, [toastMessage]);
+  }, [toast]);
 
-  const navigate = (to: RouteId, focusId?: string) => {
+  const navigate = useCallback((to: RouteId, focusId?: string) => {
     setRoute(to);
     if (focusId) {
       setGlossaryFocusId(focusId);
@@ -164,9 +216,10 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       setGlossaryFocusId(null);
     }
 
+    const nextSearch = to === 'home' ? '' : `?sim=${to}`;
     try {
       const url = new URL(window.location.href);
-      url.search = to === 'home' ? '' : `?sim=${to}`;
+      url.search = nextSearch;
       url.hash = '';
       if (url.toString() !== window.location.href) {
         window.history.pushState({ route: to }, '', url.toString());
@@ -174,59 +227,124 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     } catch {
       // ignore history errors in restricted frames
     }
+    setSearch(nextSearch);
 
-    window.scrollTo({ top: 0, behavior: 'smooth' });
-  };
+    // Si navegamos a un término concreto del Glosario, dejamos que GlossaryPage haga scroll al término
+    if (!focusId) {
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+    }
+  }, []);
 
-  const addScenario = (scenario: Omit<SavedScenario, 'id' | 'createdAt'>) => {
-    setScenarios((prev) => {
-      const sameCategory = prev.filter((s) => s.category === scenario.category);
-      const others = prev.filter((s) => s.category !== scenario.category);
-      // Máximo 4 escenarios por categoría para mantener una comparativa clara
-      const trimmed = sameCategory.length >= 4 ? sameCategory.slice(1) : sameCategory;
-      const newItem: SavedScenario = {
-        ...scenario,
-        id: `${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
-        createdAt: Date.now(),
-      };
-      return [...others, ...trimmed, newItem];
+  const clearGlossaryFocus = useCallback(() => setGlossaryFocusId(null), []);
+
+  const toggleDarkMode = useCallback(() => {
+    setDarkMode((prev) => {
+      const next = !prev;
+      trackEvent('toggle_theme', { theme: next ? 'dark' : 'light' });
+      return next;
     });
-    trackEvent('add_to_compare', { simulator_category: scenario.category });
-    showToast(`"${scenario.name}" añadido al comparador`);
-  };
+  }, []);
 
-  const removeScenario = (id: string) => {
+  const addScenario = useCallback(
+    (scenario: Omit<SavedScenario, 'id' | 'createdAt'>) => {
+      setScenarios((prev) => {
+        const sameCategory = prev.filter((s) => s.category === scenario.category);
+        const others = prev.filter((s) => s.category !== scenario.category);
+        const trimmed = sameCategory.length >= 4 ? sameCategory.slice(1) : sameCategory;
+        const newItem: SavedScenario = {
+          ...scenario,
+          id: `${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
+          createdAt: Date.now(),
+        };
+        return [...others, ...trimmed, newItem];
+      });
+      trackEvent('add_to_compare', { simulator_category: scenario.category });
+      showToast(`"${scenario.name}" añadido al comparador`);
+    },
+    [showToast]
+  );
+
+  const addScenariosBatch = useCallback(
+    (
+      items: Omit<SavedScenario, 'id' | 'createdAt'>[],
+      toastText?: string,
+      analyticsEvent?: string
+    ) => {
+      if (items.length === 0) return;
+      setScenarios((prev) => {
+        let next = [...prev];
+        items.forEach((scenario, idx) => {
+          const sameCategory = next.filter((s) => s.category === scenario.category);
+          const others = next.filter((s) => s.category !== scenario.category);
+          const trimmed = sameCategory.length >= 4 ? sameCategory.slice(1) : sameCategory;
+          next = [
+            ...others,
+            ...trimmed,
+            {
+              ...scenario,
+              id: `${Date.now()}-${idx}-${Math.random().toString(36).slice(2, 6)}`,
+              createdAt: Date.now() + idx,
+            },
+          ];
+        });
+        return next;
+      });
+      if (analyticsEvent) {
+        trackEvent(analyticsEvent, { count: items.length });
+      }
+      if (toastText) showToast(toastText);
+    },
+    [showToast]
+  );
+
+  const removeScenario = useCallback((id: string) => {
     setScenarios((prev) => prev.filter((s) => s.id !== id));
-  };
+  }, []);
 
-  const clearScenariosByCategory = (category?: ComparisonCategory) => {
+  const clearScenariosByCategory = useCallback((category?: ComparisonCategory) => {
     if (!category) {
       setScenarios([]);
       return;
     }
     setScenarios((prev) => prev.filter((s) => s.category !== category));
-  };
+  }, []);
 
-  return (
-    <AppContext.Provider
-      value={{
-        route,
-        navigate,
-        glossaryFocusId,
-        clearGlossaryFocus: () => setGlossaryFocusId(null),
-        darkMode,
-        toggleDarkMode: () => setDarkMode((d) => !d),
-        scenarios,
-        addScenario,
-        removeScenario,
-        clearScenariosByCategory,
-        toastMessage,
-        showToast,
-      }}
-    >
-      {children}
-    </AppContext.Provider>
+  const value = useMemo<AppContextValue>(
+    () => ({
+      route,
+      search,
+      navigate,
+      glossaryFocusId,
+      clearGlossaryFocus,
+      darkMode,
+      toggleDarkMode,
+      scenarios,
+      addScenario,
+      addScenariosBatch,
+      removeScenario,
+      clearScenariosByCategory,
+      toastMessage: toast?.text ?? null,
+      showToast,
+    }),
+    [
+      route,
+      search,
+      navigate,
+      glossaryFocusId,
+      clearGlossaryFocus,
+      darkMode,
+      toggleDarkMode,
+      scenarios,
+      addScenario,
+      addScenariosBatch,
+      removeScenario,
+      clearScenariosByCategory,
+      toast,
+      showToast,
+    ]
   );
+
+  return <AppContext.Provider value={value}>{children}</AppContext.Provider>;
 };
 
 export function useApp(): AppContextValue {

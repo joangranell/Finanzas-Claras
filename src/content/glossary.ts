@@ -41,7 +41,7 @@ export const GLOSSARY_TERMS: GlossaryTerm[] = [
     explanation:
       'El TIN es el precio base del dinero prestado. Se usa directamente en la fórmula matemática para calcular tu cuota mensual de capital + intereses, pero por sí solo puede resultar engañoso porque oculta comisiones de apertura, seguros obligatorios o gastos adicionales.',
     example:
-      'Si pides 15.000 € al 6% TIN durante 5 años, tu cuota mensual se calcula con ese 6% dividido entre 12 meses (0,5% mensual). Si además te cobran 300 € de apertura, el TIN sigue siendo 6%, pero la TAE sube al 6,96%.',
+      'Si pides 15.000 € al 6% TIN durante 5 años, tu cuota mensual se calcula con ese 6% dividido entre 12 meses (0,5% mensual). Si además te cobran 300 € de apertura, el TIN sigue siendo 6%, pero la TAE sube al 7,06%.',
     watchOut:
       'Nunca elijas una hipoteca o préstamo mirando solo el TIN. Mira siempre la TAE al lado.',
   },
@@ -100,9 +100,9 @@ export const GLOSSARY_TERMS: GlossaryTerm[] = [
     category: 'hipotecas',
     summary: 'Dinero a fondo perdido que debes tener ahorrado aparte de la entrada (entre el 8% y el 12%).',
     explanation:
-      'Si compras segunda mano pagas el ITP (Impuesto de Transmisiones Patrimoniales, que varía entre el 4% y el 10% según Comunidad Autónoma). Si compras obra nueva pagas IVA (10% en península, 6,5% IGIC en Canarias) + AJD (0,5% a 1,5%). Además se suman notaría, registro, gestoría y tasación.',
+      'Si compras segunda mano pagas el ITP (Impuesto de Transmisiones Patrimoniales, que oscila entre el 3% y el 13% según Comunidad Autónoma y tramos). Si compras obra nueva pagas IVA (10% en península, 7% IGIC general en Canarias o IPSI en Ceuta/Melilla) + AJD (0,5% a 1,5%). Además se suman notaría, registro, gestoría y tasación.',
     example:
-      'Un piso de segunda mano de 200.000 € en Madrid (ITP 6%) implica unos 12.000 € de impuestos + ~2.000 € de gastos. En Cataluña o Valencia (ITP 10%), los impuestos suben a 20.000 €.',
+      'Un piso de segunda mano de 200.000 € en Madrid (ITP 6%) implica unos 12.000 € de impuestos + ~2.000 € de gastos. En Cataluña (ITP 10%) los impuestos suben a 20.000 € y en Comunitat Valenciana (ITP 9%) a 18.000 €.',
   },
   {
     id: 'vinculaciones',
@@ -159,7 +159,7 @@ export const GLOSSARY_TERMS: GlossaryTerm[] = [
     example:
       'Si te marchas voluntariamente el 15 de abril, cobras 0 € de indemnización, pero SÍ cobras tus 15 días de abril, tus vacaciones no disfrutadas y la parte de pagas extra devengadas.',
     watchOut:
-      'El finiquito cotiza a la Seguridad Social y tiene retención de IRPF como una nómina normal. La indemnización legal por despido está exenta de IRPF hasta 180.000 €.',
+      'El finiquito tributa por IRPF como una nómina normal. La indemnización legal por despido (objetivo o improcedente) está exenta de IRPF hasta 180.000 €, pero la indemnización por fin de contrato temporal SÍ tributa por IRPF según criterio de Hacienda.',
   },
   {
     id: 'devengo-pagas',
@@ -181,7 +181,7 @@ export const GLOSSARY_TERMS: GlossaryTerm[] = [
     explanation:
       'El IRPF funciona por escalones. Los primeros 12.450 € de base liquidable tributan al 19%, los siguientes hasta 20.200 € al 24%, etc. El "tipo marginal" es el porcentaje que paga tu último euro ganado; el "tipo efectivo" es la media real que acabas pagando sobre tu sueldo bruto total (siempre mucho menor).',
     example:
-      'Alguien con 36.000 € brutos puede tocar el tramo marginal del 30% o 37% en sus últimos euros, pero su IRPF efectivo real sobre todo su sueldo ronda apenas el 17%–19%.',
+      'Alguien con 42.000 € brutos toca el tramo marginal del 37% en sus últimos euros, pero su IRPF efectivo real sobre todo su sueldo ronda apenas el 19%–20%.',
   },
   {
     id: 'interes-compuesto',
@@ -192,7 +192,7 @@ export const GLOSSARY_TERMS: GlossaryTerm[] = [
     explanation:
       'Cuando reinviertes las ganancias de tus ahorros, cada año la base sobre la que se calcula la rentabilidad es mayor. Al principio crece despacio, pero a partir del año 10–15 la curva se acelera de forma exponencial.',
     example:
-      'Aportando 200 €/mes al 7% anual durante 25 años, pones de tu bolsillo 60.000 €, pero el saldo final supera los 162.000 €: más de 100.000 € son puro interés compuesto.',
+      'Aportando 200 €/mes al 7% efectivo anual durante 25 años, pones de tu bolsillo 60.000 €, pero el saldo final supera los 156.600 €: más de 96.000 € son puro interés compuesto.',
   },
   {
     id: 'inflacion',

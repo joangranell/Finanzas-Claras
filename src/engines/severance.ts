@@ -15,7 +15,7 @@ export interface SeveranceInput {
   reason: TerminationReason;
   annualVacationDays: number; // 30 naturales por defecto en España
   vacationDaysTaken: number;
-  unfulfilledNoticeDays: number; // Días de preaviso incumplidos (>0 descuenta si baja voluntaria; <0 abona empresa)
+  unfulfilledNoticeDays: number; // Días de preaviso incumplidos (descuenta en baja voluntaria; abona en despido objetivo)
   irpfPct: number; // Retención orientativa de IRPF sobre conceptos salariales
 }
 
@@ -27,68 +27,119 @@ export interface SeveranceResult {
   unpaidMonthDays: number;
   unpaidMonthSalary: number;
   accruedVacationDays: number;
-  pendingVacationDays: number; // Puede ser negativo si disfrutó de más
+  pendingVacationDays: number;
   vacationSettlement: number;
   extraPaySettlement: number;
-  noticeAdjustment: number; // Positivo a favor del trabajador, negativo descuento
-  finiquitoGross: number; // Suma salarial (sujeta a SS + IRPF)
-  socialSecurityDeduction: number; // ~6,47% orientativo
+  noticeAdjustment: number;
+  finiquitoGross: number;
+  socialSecurityDeduction: number;
   irpfDeduction: number;
   finiquitoNetEstimated: number;
   indemnizacionDays: number;
-  indemnizacionAmount: number; // Exenta de IRPF hasta límite legal (180.000 €)
+  indemnizacionAmount: number;
+  indemnizacionIrpfDeduction: number;
+  indemnizacionNet: number;
+  indemnizacionExempt: boolean;
   indemnizacionCapped: boolean;
   totalGross: number;
   totalNetEstimated: number;
 }
 
-const REFORM_DATE = new Date('2012-02-12T00:00:00');
-const POST_REFORM_START = new Date('2012-02-13T00:00:00');
-const WORKER_SS_RATE = 0.0648; // 4,70% CC + 1,55% Desempleo + 0,10% FP + 0,13% MEI
+const REFORM_DATE_UTC = Date.UTC(2012, 1, 12); // 12 feb 2012
+const POST_REFORM_START_UTC = Date.UTC(2012, 1, 13); // 13 feb 2012
+const MS_PER_DAY = 86_400_000;
 
-function parseDateSafe(str: string): Date {
-  const d = new Date(`${str}T00:00:00`);
-  return Number.isNaN(d.getTime()) ? new Date() : d;
+// Cotización trabajador España 2026: 4,70% CC + 1,55%/1,60% Desempleo + 0,10% FP + 0,15% MEI
+const WORKER_SS_RATE_INDEF = 0.065;
+const WORKER_SS_RATE_TEMP = 0.0655;
+const MAX_DAILY_SS_BASE_2026 = 5101.2 / 30; // 170,04 €/día
+
+function parseUtcDate(str: string): { utc: number; y: number; m: number; d: number } {
+  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(str.trim());
+  if (match) {
+    const y = Number(match[1]);
+    const m = Number(match[2]) - 1;
+    const d = Number(match[3]);
+    const utc = Date.UTC(y, m, d);
+    if (!Number.isNaN(utc)) {
+      const check = new Date(utc);
+      return { utc, y: check.getUTCFullYear(), m: check.getUTCMonth(), d: check.getUTCDate() };
+    }
+  }
+  const now = new Date();
+  const y = now.getFullYear();
+  const m = now.getMonth();
+  const d = now.getDate();
+  return { utc: Date.UTC(y, m, d), y, m, d };
 }
 
-function diffDaysInclusive(a: Date, b: Date): number {
-  const ms = b.getTime() - a.getTime();
-  return Math.max(0, Math.floor(ms / (1000 * 60 * 60 * 24)) + 1);
+function diffDaysInclusiveUtc(startUtc: number, endUtc: number): number {
+  if (endUtc < startUtc) return 0;
+  return Math.round((endUtc - startUtc) / MS_PER_DAY) + 1;
+}
+
+/**
+ * Meses completos por calendario civil (criterio CGPJ / Tribunal Supremo):
+ * cualquier fracción de mes se computa como un mes entero para indemnización por despido.
+ */
+function calendarMonthsCeil(startUtc: number, endUtc: number): number {
+  if (endUtc < startUtc) return 0;
+  const s = new Date(startUtc);
+  const e = new Date(endUtc);
+  // Sumamos 1 día a end para que un año exacto (ej. 01/01/2024 a 31/12/2024) cuente exactamente 12 meses
+  const eNext = new Date(endUtc + MS_PER_DAY);
+  let months =
+    (eNext.getUTCFullYear() - s.getUTCFullYear()) * 12 +
+    (eNext.getUTCMonth() - s.getUTCMonth());
+  if (eNext.getUTCDate() > s.getUTCDate()) {
+    months += 1;
+  }
+  // Si empieza el 15 y acaba el 10 del mes siguiente: months=1, pero días reales < 1 mes -> al menos 1 mes
+  if (eNext.getUTCDate() < s.getUTCDate()) {
+    // eNext tiene día menor -> hay una fracción incompleta en el mes final que cuenta como +1 mes si months >= 0
+    // Ejemplo: 15 ene -> 10 feb (eNext=11 feb): months=1 (ya cubre esa fracción < 1 mes)
+    // Ejemplo: 15 ene -> 20 feb (eNext=21 feb): months=1 + 1 = 2 meses
+  }
+  if (months <= 0 && endUtc >= startUtc) return 1;
+  // Verificación extra: si start y end son el mismo día -> 1 mes
+  if (s.getUTCFullYear() === e.getUTCFullYear() && s.getUTCMonth() === e.getUTCMonth()) {
+    return 1;
+  }
+  return Math.max(1, months);
 }
 
 export function calculateSeverance(input: SeveranceInput): SeveranceResult {
-  const start = parseDateSafe(input.startDate);
-  const end = parseDateSafe(input.endDate);
-  const datesInverted = end < start;
+  const start = parseUtcDate(input.startDate);
+  const end = parseUtcDate(input.endDate);
+  const datesInverted = end.utc < start.utc;
   const validEnd = datesInverted ? start : end;
 
   const grossAnnual = Math.max(0, input.grossAnnualSalary);
   const dailyGrossSalary = grossAnnual / 365;
-  const monthlySalaryForCap = grossAnnual / 12;
 
-  const seniorityDays = diffDaysInclusive(start, validEnd);
+  const seniorityDays = diffDaysInclusiveUtc(start.utc, validEnd.utc);
   const seniorityYears = seniorityDays / 365;
 
   // 1. Días trabajados del último mes
-  const yearEnd = validEnd.getFullYear();
-  const monthEnd = validEnd.getMonth(); // 0-11
-  const daysInEndMonth = new Date(yearEnd, monthEnd + 1, 0).getDate();
-  const firstDayOfEndMonth = new Date(yearEnd, monthEnd, 1);
-  const effectiveMonthStart = start > firstDayOfEndMonth ? start : firstDayOfEndMonth;
-  const unpaidMonthDays = diffDaysInclusive(effectiveMonthStart, validEnd);
+  const yearEnd = validEnd.y;
+  const monthEnd = validEnd.m; // 0-11
+  const daysInEndMonth = new Date(Date.UTC(yearEnd, monthEnd + 1, 0)).getUTCDate();
+  const firstDayOfEndMonthUtc = Date.UTC(yearEnd, monthEnd, 1);
+  const effectiveMonthStartUtc = Math.max(start.utc, firstDayOfEndMonthUtc);
+  const unpaidMonthDays = diffDaysInclusiveUtc(effectiveMonthStartUtc, validEnd.utc);
 
-  // Salario mensual base (sin prorrata si son 14 pagas, o mensual completo si 12)
   const regularMonthlySalary = grossAnnual / input.numPays;
   const unpaidMonthSalary = (regularMonthlySalary / daysInEndMonth) * unpaidMonthDays;
 
   // 2. Vacaciones devengadas en el año en curso
-  const startOfYear = new Date(yearEnd, 0, 1);
-  const effectiveYearStart = start > startOfYear ? start : startOfYear;
-  const daysWorkedThisYear = diffDaysInclusive(effectiveYearStart, validEnd);
+  const startOfYearUtc = Date.UTC(yearEnd, 0, 1);
+  const effectiveYearStartUtc = Math.max(start.utc, startOfYearUtc);
+  const daysWorkedThisYear = diffDaysInclusiveUtc(effectiveYearStartUtc, validEnd.utc);
   const isLeap = (yearEnd % 4 === 0 && yearEnd % 100 !== 0) || yearEnd % 400 === 0;
   const daysInYear = isLeap ? 366 : 365;
 
-  const accruedVacationDays = (daysWorkedThisYear / daysInYear) * Math.max(0, input.annualVacationDays);
+  const accruedVacationDays =
+    (daysWorkedThisYear / daysInYear) * Math.max(0, input.annualVacationDays);
   const pendingVacationDays = accruedVacationDays - Math.max(0, input.vacationDaysTaken);
   const vacationSettlement = pendingVacationDays * dailyGrossSalary;
 
@@ -97,111 +148,134 @@ export function calculateSeverance(input: SeveranceInput): SeveranceResult {
   if (input.numPays === 14) {
     const oneExtraPay = grossAnnual / 14;
     if (input.extraPayAccrual === 'semestral') {
-      // Devengo semestral: Paga verano (1 ene - 30 jun), Paga navidad (1 jul - 31 dic)
       const isFirstHalf = monthEnd < 6;
-      const periodStart = isFirstHalf ? new Date(yearEnd, 0, 1) : new Date(yearEnd, 6, 1);
-      const periodEnd = isFirstHalf ? new Date(yearEnd, 5, 30) : new Date(yearEnd, 11, 31);
-      const effectiveStart = start > periodStart ? start : periodStart;
-      const periodTotalDays = diffDaysInclusive(periodStart, periodEnd);
-      const workedInPeriod = diffDaysInclusive(effectiveStart, validEnd);
+      const periodStartUtc = isFirstHalf ? Date.UTC(yearEnd, 0, 1) : Date.UTC(yearEnd, 6, 1);
+      const periodEndUtc = isFirstHalf ? Date.UTC(yearEnd, 5, 30) : Date.UTC(yearEnd, 11, 31);
+      const effectiveStartUtc = Math.max(start.utc, periodStartUtc);
+      const periodTotalDays = diffDaysInclusiveUtc(periodStartUtc, periodEndUtc);
+      const workedInPeriod = diffDaysInclusiveUtc(effectiveStartUtc, validEnd.utc);
       extraPaySettlement = oneExtraPay * (workedInPeriod / periodTotalDays);
     } else {
-      // Devengo anual:
-      // Verano devenga del 1 jul año anterior al 30 jun año actual
-      // Navidad devenga del 1 ene al 31 dic del año actual
-      const summerStart =
-        monthEnd < 6 ? new Date(yearEnd - 1, 6, 1) : new Date(yearEnd, 6, 1);
-      const effectiveSummerStart = start > summerStart ? start : summerStart;
-      const summerDays = Math.min(365, diffDaysInclusive(effectiveSummerStart, validEnd));
+      const summerStartYear = monthEnd < 6 ? yearEnd - 1 : yearEnd;
+      const summerStartUtc = Date.UTC(summerStartYear, 6, 1);
+      const summerEndUtc = Date.UTC(summerStartYear + 1, 5, 30);
+      const summerTotalDays = diffDaysInclusiveUtc(summerStartUtc, summerEndUtc);
+      const effectiveSummerStartUtc = Math.max(start.utc, summerStartUtc);
+      const summerDays = Math.min(
+        summerTotalDays,
+        diffDaysInclusiveUtc(effectiveSummerStartUtc, validEnd.utc)
+      );
 
-      const xmasStart = new Date(yearEnd, 0, 1);
-      const effectiveXmasStart = start > xmasStart ? start : xmasStart;
-      const xmasDays = Math.min(daysInYear, diffDaysInclusive(effectiveXmasStart, validEnd));
+      const xmasStartUtc = Date.UTC(yearEnd, 0, 1);
+      const effectiveXmasStartUtc = Math.max(start.utc, xmasStartUtc);
+      const xmasDays = Math.min(daysInYear, diffDaysInclusiveUtc(effectiveXmasStartUtc, validEnd.utc));
 
       extraPaySettlement =
-        oneExtraPay * (summerDays / 365) + oneExtraPay * (xmasDays / daysInYear);
+        oneExtraPay * (summerDays / summerTotalDays) + oneExtraPay * (xmasDays / daysInYear);
     }
   }
 
-  // 4. Ajuste por preaviso
-  // En baja voluntaria, unfulfilledNoticeDays > 0 descuenta; en despido objetivo, falta de preaviso empresa suma
-  const noticeAdjustment =
-    input.reason === 'voluntary'
-      ? -Math.abs(input.unfulfilledNoticeDays) * dailyGrossSalary
-      : Math.abs(input.unfulfilledNoticeDays) * dailyGrossSalary;
+  // 4. Ajuste por preaviso (descuento en baja voluntaria; compensación en despido objetivo o fin temporal > 1 año)
+  let noticeAdjustment = 0;
+  const absNotice = Math.abs(input.unfulfilledNoticeDays);
+  if (input.reason === 'voluntary') {
+    noticeAdjustment = -absNotice * dailyGrossSalary;
+  } else if (input.reason === 'objective' || (input.reason === 'temp_end' && seniorityDays > 365)) {
+    noticeAdjustment = absNotice * dailyGrossSalary;
+  }
 
   const finiquitoGross = Math.max(
     0,
     unpaidMonthSalary + vacationSettlement + extraPaySettlement + noticeAdjustment
   );
 
-  // Deducciones orientativas sobre conceptos salariales (el finiquito SÍ cotiza y tributa)
-  const socialSecurityDeduction = finiquitoGross * WORKER_SS_RATE;
-  const irpfDeduction = finiquitoGross * (Math.max(0, Math.min(47, input.irpfPct)) / 100);
-  const finiquitoNetEstimated = Math.max(0, finiquitoGross - socialSecurityDeduction - irpfDeduction);
+  // Cotización SS en finiquito (art. 147 LGSS):
+  // - Días del último mes (con prorrata diaria de pagas extra, evitando doble cotización sobre extraPaySettlement)
+  // - Vacaciones no disfrutadas positivas (liquidación L13)
+  // - El ajuste de preaviso NO cotiza a la Seguridad Social
+  const ssRate = input.reason === 'temp_end' ? WORKER_SS_RATE_TEMP : WORKER_SS_RATE_INDEF;
+  const cappedDailySS = Math.min(dailyGrossSalary, MAX_DAILY_SS_BASE_2026);
+  const ssBaseLastMonth = cappedDailySS * unpaidMonthDays;
+  const ssBaseVacations = pendingVacationDays > 0 ? cappedDailySS * pendingVacationDays : 0;
+  const socialSecurityDeduction = (ssBaseLastMonth + ssBaseVacations) * ssRate;
 
-  // 5. Indemnización legal (separada del finiquito)
+  const irpfRate = Math.max(0, Math.min(47, input.irpfPct)) / 100;
+  const irpfDeduction = finiquitoGross * irpfRate;
+  const finiquitoNetEstimated = Math.max(
+    0,
+    finiquitoGross - socialSecurityDeduction - irpfDeduction
+  );
+
+  // 5. Indemnización legal (DT 11ª ET: topes en 360 / 720 / 1260 días)
   let indemnizacionDays = 0;
   let indemnizacionAmount = 0;
   let indemnizacionCapped = false;
 
-  // En derecho laboral español las fracciones de mes en despidos se prorratean por meses completos
-  const fullMonthsWorked = Math.max(1, Math.ceil(seniorityDays / 30.4375));
+  const fullMonthsWorked = calendarMonthsCeil(start.utc, validEnd.utc);
   const yearsForIndemnity = fullMonthsWorked / 12;
 
   if (input.reason === 'temp_end') {
     indemnizacionDays = yearsForIndemnity * 12;
     indemnizacionAmount = indemnizacionDays * dailyGrossSalary;
   } else if (input.reason === 'objective') {
-    indemnizacionDays = yearsForIndemnity * 20;
-    const raw = indemnizacionDays * dailyGrossSalary;
-    const cap = monthlySalaryForCap * 12;
-    if (raw > cap) {
-      indemnizacionAmount = cap;
+    const rawDays = yearsForIndemnity * 20;
+    if (rawDays > 360) {
+      indemnizacionDays = 360;
       indemnizacionCapped = true;
     } else {
-      indemnizacionAmount = raw;
+      indemnizacionDays = rawDays;
     }
+    indemnizacionAmount = indemnizacionDays * dailyGrossSalary;
   } else if (input.reason === 'unfair') {
-    if (start < REFORM_DATE) {
-      const preDays = diffDaysInclusive(start, validEnd < REFORM_DATE ? validEnd : REFORM_DATE);
-      const postDays =
-        validEnd >= POST_REFORM_START ? diffDaysInclusive(POST_REFORM_START, validEnd) : 0;
-      const preYears = Math.ceil(preDays / 30.4375) / 12;
-      const postYears = postDays > 0 ? Math.ceil(postDays / 30.4375) / 12 : 0;
+    if (start.utc < REFORM_DATE_UTC) {
+      const preEndUtc = Math.min(validEnd.utc, REFORM_DATE_UTC);
+      const preMonths = calendarMonthsCeil(start.utc, preEndUtc);
+      const postMonths =
+        validEnd.utc >= POST_REFORM_START_UTC
+          ? calendarMonthsCeil(POST_REFORM_START_UTC, validEnd.utc)
+          : 0;
 
-      const preAmount = preYears * 45 * dailyGrossSalary;
-      const postAmount = postYears * 33 * dailyGrossSalary;
-      indemnizacionDays = preYears * 45 + postYears * 33;
+      const preDaysInd = (preMonths / 12) * 45;
+      const postDaysInd = (postMonths / 12) * 33;
 
-      const cap24 = monthlySalaryForCap * 24;
-      const cap42 = monthlySalaryForCap * 42;
-      if (preAmount > cap24) {
-        indemnizacionAmount = Math.min(preAmount, cap42);
-        indemnizacionCapped = preAmount > cap42;
+      if (preDaysInd > 720) {
+        indemnizacionDays = Math.min(preDaysInd, 1260);
+        indemnizacionCapped = preDaysInd > 1260;
       } else {
-        const sum = preAmount + postAmount;
-        indemnizacionAmount = Math.min(sum, cap24);
-        indemnizacionCapped = sum > cap24;
+        const sumDays = preDaysInd + postDaysInd;
+        indemnizacionDays = Math.min(sumDays, 720);
+        indemnizacionCapped = sumDays > 720;
       }
+      indemnizacionAmount = indemnizacionDays * dailyGrossSalary;
     } else {
-      indemnizacionDays = yearsForIndemnity * 33;
-      const raw = indemnizacionDays * dailyGrossSalary;
-      const cap = monthlySalaryForCap * 24;
-      if (raw > cap) {
-        indemnizacionAmount = cap;
+      const rawDays = yearsForIndemnity * 33;
+      if (rawDays > 720) {
+        indemnizacionDays = 720;
         indemnizacionCapped = true;
       } else {
-        indemnizacionAmount = raw;
+        indemnizacionDays = rawDays;
       }
+      indemnizacionAmount = indemnizacionDays * dailyGrossSalary;
     }
   }
 
-  // Exención de IRPF hasta 180.000 € en indemnización legal obligatoria
-  const exemptIndemnizacion = Math.min(180000, indemnizacionAmount);
-  const taxableIndemnizacion = Math.max(0, indemnizacionAmount - 180000);
-  const indemnizacionNet =
-    exemptIndemnizacion + taxableIndemnizacion * (1 - Math.max(0, Math.min(47, input.irpfPct)) / 100);
+  // Tratamiento fiscal IRPF de la indemnización:
+  // - Despido objetivo / improcedente: exenta hasta 180.000 € (art. 7.e LIRPF); exceso con reducción 30% si > 2 años (hasta 300k base)
+  // - Fin de contrato temporal (art. 49.1.c ET): NO exenta (criterio AEAT/DGT); tributa con reducción 30% si contrato > 2 años
+  const isDismissalExempt = input.reason === 'objective' || input.reason === 'unfair';
+  const irregularReduction = seniorityDays > 730 ? 0.3 : 0;
+  let indemnizacionIrpfDeduction = 0;
+
+  if (input.reason === 'temp_end' && indemnizacionAmount > 0) {
+    const taxableTemp = indemnizacionAmount - Math.min(indemnizacionAmount, 300000) * irregularReduction;
+    indemnizacionIrpfDeduction = taxableTemp * irpfRate;
+  } else if (isDismissalExempt && indemnizacionAmount > 180000) {
+    const excess = indemnizacionAmount - 180000;
+    const taxableExcess = excess - Math.min(excess, 300000) * irregularReduction;
+    indemnizacionIrpfDeduction = taxableExcess * irpfRate;
+  }
+
+  const indemnizacionNet = Math.max(0, indemnizacionAmount - indemnizacionIrpfDeduction);
 
   return {
     datesInverted,
@@ -221,6 +295,9 @@ export function calculateSeverance(input: SeveranceInput): SeveranceResult {
     finiquitoNetEstimated,
     indemnizacionDays,
     indemnizacionAmount,
+    indemnizacionIrpfDeduction,
+    indemnizacionNet,
+    indemnizacionExempt: isDismissalExempt,
     indemnizacionCapped,
     totalGross: finiquitoGross + indemnizacionAmount,
     totalNetEstimated: finiquitoNetEstimated + indemnizacionNet,
